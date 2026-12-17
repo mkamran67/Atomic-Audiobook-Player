@@ -15,10 +15,11 @@ as the work. Work stays on `master`.
 
 ## Phase 1: Tauri scaffold (macOS)
 
-- [ ] Vite + React 19 + Tailwind 3 at the root, `src-tauri/` for Rust
-- [ ] Copy the renderer from `reference/src/`
-- [ ] `src/api/` with stubs in place of `window.electronAPI`
-- [ ] Typecheck, `cargo check`, and every route checked in the Tauri window
+- [x] Vite + React 19 + Tailwind 3 at the root, `src-tauri/` for Rust
+- [x] Copy the renderer from `reference/src/`
+- [x] `src/api/` with stubs in place of `window.electronAPI`
+- [x] Typecheck, `cargo check`, and every route checked in the Tauri window
+- [ ] Check font size and collapsed sidebar in the Tauri window
 
 ## Phase 2: Persistence (macOS)
 
@@ -42,7 +43,9 @@ as the work. Work stays on `master`.
 
 - [ ] Every macOS row in `SYNC.md` verified
 - [ ] Decide what to do with the UI-only features (UI-4, PLAY-7, DATA-4)
-- [ ] `.dmg` for Apple Silicon
+- [ ] Set a content security policy in `tauri.conf.json` (none yet)
+- [ ] Upgrade i18next past its moderate advisory (GHSA-6jcc-5g8w-32mx; major version bump)
+- [ ] Replace the default Tauri icon, then `.dmg` for Apple Silicon
 
 ## Phase 7: Debian/Ubuntu catch-up (on that machine)
 

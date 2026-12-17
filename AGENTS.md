@@ -18,6 +18,19 @@ Rules:
 3. Mark something verified only after running it on that OS.
 4. Work on `master`; don't create a migration branch.
 
+### The Tauri app (repo root)
+
+```bash
+npm install
+npm run tauri dev                  # run the app
+npm run build                      # typecheck and build the UI
+cd src-tauri && cargo check        # compile-check the Rust side
+```
+
+- `src/`: React UI, copied from `reference/src/` and served by Vite.
+- `src/api/`: the only way the UI reaches the backend. Currently stubs.
+- `src-tauri/`: the Rust backend, window and bundle settings.
+
 Everything below describes the Electron app in `reference/`.
 
 ## Project Overview

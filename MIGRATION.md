@@ -91,11 +91,11 @@ this Mac, with no backend functionality wired yet.
 
 ### Scaffold
 
-- [ ] Vite + React 19 + Tailwind 3 at the repo root; `src-tauri/` for Rust.
-- [ ] Copy the renderer from `reference/src/`, leaving out the Electron main
+- [x] Vite + React 19 + Tailwind 3 at the repo root; `src-tauri/` for Rust.
+- [x] Copy the renderer from `reference/src/`, leaving out the Electron main
       process, preload and scanner.
-- [ ] `src/api/` replaces `window.electronAPI`, stubbed until Phases 2 and 3.
-- [ ] `tauri.conf.json`: identifier `com.atomic.audiobookplayer`, window
+- [x] `src/api/` replaces `window.electronAPI`, stubbed until Phases 2 and 3.
+- [x] `tauri.conf.json`: identifier `com.atomic.audiobookplayer`, window
       1200x800, minimum 900x600.
 
 **Exit criteria (macOS):** the window opens, every route renders, the theme
