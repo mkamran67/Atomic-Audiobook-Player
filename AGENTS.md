@@ -1,5 +1,25 @@
 # Atomic Audiobook Player — Agent Guide
 
+## Migration in Progress: Read First
+
+The app is moving from Electron to **Tauri v2 (Rust + React)**.
+
+- `MIGRATION.md`: the plan, the feature inventory and known Electron bugs.
+- `TODO.md`: the work, by phase.
+- `SYNC.md`: what each OS has implemented and verified, and what it owes.
+- `reference/`: the frozen Electron app. Read it, never edit it.
+
+Rules:
+
+1. Every commit that changes a feature updates `TODO.md` and `SYNC.md`.
+2. Write code and tests only for the OS you are running on. macOS leads. Don't
+   guess how Windows or Debian/Ubuntu behave; add a question to that OS's
+   catch-up list in `SYNC.md`.
+3. Mark something verified only after running it on that OS.
+4. Work on `master`; don't create a migration branch.
+
+Everything below describes the Electron app in `reference/`.
+
 ## Project Overview
 
 Desktop audiobook player built with **Electron + React 19 + TypeScript**. Manages local audiobook libraries with metadata extraction, playback with 5-band EQ, bookmarks, collections, and progress tracking.
@@ -7,6 +27,7 @@ Desktop audiobook player built with **Electron + React 19 + TypeScript**. Manage
 ## Essential Commands
 
 ```bash
+cd reference
 npm install          # install dependencies
 npm start            # run in dev mode (Electron Forge + Webpack)
 npm run package      # package the app (no installer)
@@ -23,10 +44,10 @@ This is an **Electron multi-process** app built with Electron Forge + Webpack:
 
 | Process | Entry | Role |
 |---------|-------|------|
-| **Main** | `src/index.ts` | BrowserWindow, IPC handlers, custom protocol handlers (`audiobook-cover://`, `audiobook-file://`) |
-| **Renderer** | `src/renderer.ts` → `src/main.tsx` | React app with Redux, React Router, Tailwind CSS |
-| **Preload** | `src/preload.ts` | Secure IPC bridge via `contextBridge.exposeInMainWorld('electronAPI', ...)` |
-| **Utility** | `src/scanner/worker.ts` | Background `utilityProcess` for directory scanning and music-metadata extraction |
+| **Main** | `reference/src/index.ts` | BrowserWindow, IPC handlers, custom protocol handlers (`audiobook-cover://`, `audiobook-file://`) |
+| **Renderer** | `reference/src/renderer.ts` → `reference/src/main.tsx` | React app with Redux, React Router, Tailwind CSS |
+| **Preload** | `reference/src/preload.ts` | Secure IPC bridge via `contextBridge.exposeInMainWorld('electronAPI', ...)` |
+| **Utility** | `reference/src/scanner/worker.ts` | Background `utilityProcess` for directory scanning and music-metadata extraction |
 
 ### Data Flow
 
@@ -42,27 +63,28 @@ Scanner Worker (src/scanner/worker.ts)
 
 ### State Management
 
-Three Redux Toolkit slices in `src/store/`:
+Three Redux Toolkit slices in `reference/src/store/`:
 
 - **`librarySlice`** — `LibraryBook[]` plus loaded status. Actions: `setBooks`, `addBook`, `toggleLike`, `updateBookProgress`, `updateBookStatus`, `bulkUpdateBooks`, `removeBooksByDirectory`
 - **`playerSlice`** — current Track, playlist queue, play state, player panel collapsed state
 - **`scannerSlice`** — scan progress, current directory, errors
 
 Additionally, **`localStorage`** is used directly (not through Redux) for:
-- Settings (`src/contexts/SettingsContext.tsx`, key: `atomic_settings`)
-- Font size (`src/contexts/FontSizeContext.tsx`, key: `atomic_font_size`)
+- Settings (`reference/src/contexts/SettingsContext.tsx`, key: `atomic_settings`)
+- Font size (`reference/src/contexts/FontSizeContext.tsx`, key: `atomic_font_size`)
 - Sidebar collapsed state (key: `atomic_sidebar_collapsed`)
 - Bookmarks (key: `audiobook_bookmarks`)
 - Per-book progress (key: `audiobook_progress`)
 - Playback position resume (key: `audiobook_playback_position`)
-- EQ bands (key: `readit-eq-bands`)
+- EQ bands, custom presets and active preset (keys: `readit-eq-bands`, `readit-eq-presets`, `readit-eq-active`)
+- Theme (key: `themeMode`)
 - In-app logs (key: `readit_logs`)
 - Library view mode preference (key: `library_view_mode`)
 
 ### Directory Structure Key Points
 
 ```
-src/
+reference/src/
 ├── index.ts              # Main process entry — sets up window, IPC, custom protocols
 ├── main.tsx              # React renderer entry — Redux Provider, i18n, context providers
 ├── preload.ts            # contextBridge — exposes all electronAPI methods
@@ -108,17 +130,17 @@ Library data is stored as **JSON files** in Electron's `userData` directory:
 - `library.json` — the full book library
 - `root_directories.json` — user's configured scan directories
 
-These are managed in `src/scanner/manager.ts` (main process). The renderer syncs progress updates back to disk via `useProgressSync` (every 30s while playing, on pause, and on beforeunload).
+These are managed in `reference/src/scanner/manager.ts` (main process). The renderer syncs progress updates back to disk via `useProgressSync` (every 30s while playing, on pause, and on beforeunload).
 
 ### React Router
 
-Uses **HashRouter** (not BrowserRouter) — all routes are hash-based. Navigation between sidebar tabs is done through `useNavigate()` and a global `window.REACT_APP_NAVIGATE` escape hatch exposed in `src/router/index.ts`.
+Uses **HashRouter** (not BrowserRouter) — all routes are hash-based. Navigation between sidebar tabs is done through `useNavigate()` and a global `window.REACT_APP_NAVIGATE` escape hatch exposed in `reference/src/router/index.ts`.
 
 Routes: `/`, `/library`, `/settings`, `/bookmarks`, `/collections`, `/bulk-edit`, `*` (404).
 
 ### Styling
 
-**Tailwind CSS v3** with class-based dark mode (`darkMode: 'class'`). The `ThemeToggle` component adds/removes `dark` class on `<html>`. Dark mode is NOT synced to localStorage — it relies on the `prefers-color-scheme` media query for initial state via the `ThemeToggle` component's logic.
+**Tailwind CSS v3** with class-based dark mode (`darkMode: 'class'`). The `ThemeToggle` component adds/removes `dark` class on `<html>`. The choice is stored in localStorage (key: `themeMode`) and defaults to the `prefers-color-scheme` media query.
 
 Two custom scrollbar utility classes: `scrollbar-hide` (no scrollbar) and `scrollbar-styled` (thin purple scrollbar).
 
@@ -128,7 +150,7 @@ Two custom scrollbar utility classes: `scrollbar-hide` (no scrollbar) and `scrol
 
 ### i18n
 
-Set up with i18next + react-i18next + browser language detector, but the translation message map in `src/i18n/local/index.ts` is currently **empty**. All UI strings are hardcoded in English.
+Set up with i18next + react-i18next + browser language detector, but the translation message map in `reference/src/i18n/local/index.ts` is currently **empty**. All UI strings are hardcoded in English.
 
 ### Webpack
 
@@ -147,8 +169,8 @@ Set up with i18next + react-i18next + browser language detector, but the transla
 
 - React components: PascalCase files in PascalCase directories under `pages/` or `components/`
 - Pages export as default, with `page.tsx` as the entry file
-- Hooks: `use*` prefix, one hook per file in `src/hooks/`
+- Hooks: `use*` prefix, one hook per file in `reference/src/hooks/`
 - Redux slices: `*Slice.ts` with `createSlice`, reducers exported individually
-- Types: interfaces in `src/types/`, one domain per file
-- Reusable UI: `src/components/base/`, feature-level: `src/components/feature/`
+- Types: interfaces in `reference/src/types/`, one domain per file
+- Reusable UI: `reference/src/components/base/`, feature-level: `reference/src/components/feature/`
 - CSS: Tailwind utility classes exclusively; no separate CSS modules or styled-components

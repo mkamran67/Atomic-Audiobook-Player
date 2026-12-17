@@ -1,11 +1,22 @@
 # Migration Plan: Electron → Rust (Tauri v2)
 
-Migrate Atomic Audiobook Player from Electron + React + TypeScript to a native
-Rust application using **Tauri v2**, targeting:
+Migrate Atomic Audiobook Player from Electron + React + TypeScript to
+**Tauri v2** (Rust backend, React UI), targeting:
 
-1. **Linux (primary dev target)** — Arch/CachyOS, `x86_64-unknown-linux-gnu`
-2. **macOS (secondary target)** — Apple Silicon only, `aarch64-apple-darwin`
-   (Intel Macs explicitly out of scope)
+1. **macOS (lead platform)**: Apple Silicon, `aarch64-apple-darwin`. Intel Macs
+   are out of scope.
+2. **Debian/Ubuntu**: catches up to macOS in Phase 7.
+3. **Windows**: catches up to macOS in Phase 8.
+
+## Platform Rule: One OS at a Time
+
+Work happens on the OS we are sitting at. We don't write code, tests or
+workarounds for an OS we can't run. `SYNC.md` records what each OS has
+implemented and verified, and what it still owes. `TODO.md` holds the work
+itself. Every commit that changes a feature updates both files.
+
+Shared code should avoid needless single-OS choices (hardcoded paths, for
+example). Where something is OS-specific, log it in `SYNC.md`.
 
 ## Repository Layout
 
@@ -16,7 +27,8 @@ The repo uses a split layout for the duration of the migration:
   (`cd reference && npm install && npm start`) and acts as the read-only
   source of truth for feature parity. Migration phases **port code from
   `reference/`** into the new app; `reference/` itself is never modified and
-  is deleted in Phase 5 once parity is reached.
+  is deleted once all three platforms have caught up.
+  The last commit before the split is tagged `electron-final`.
 - **Repo root** — the new Tauri v2 project (scaffolded in Phase 1): `src/`
   for the Vite + React frontend, `src-tauri/` for the Rust core, plus
   root-level config (`tauri.conf.json`, `vite.config.ts`, `Cargo.toml`).
@@ -37,7 +49,7 @@ avoids a full UI rewrite and lets us migrate incrementally, feature by feature.
 | Custom protocols (cover/file)      | Tauri custom protocol or `asset` protocol       |
 | `localStorage` persistence         | SQLite (`rusqlite`/`sqlx`) + app config dir     |
 | `library.json` / `root_directories.json` | SQLite tables in `dirs::data_dir()`        |
-| Electron Forge packaging           | `tauri bundler` (AppImage/deb, .app/.dmg)       |
+| Electron Forge packaging           | `tauri bundler` (.app/.dmg first, then .deb and a Windows installer) |
 
 ### Why not a pure-Rust UI (egui/iced/Dioxus)?
 
@@ -53,75 +65,42 @@ can be reconsidered later as a separate effort.
 
 **Goal:** Document exactly what must be reproduced; stop new Electron features.
 
-- [ ] Feature checklist from current app:
-  - Library scanning (two-phase: discover leaf dirs → parse metadata + chapter durations)
-  - Playback: play/pause/seek, resume position, per-book progress, 30s progress sync
-  - 5-band parametric EQ (peaking biquads, persisted bands)
-  - Bookmarks, collections, likes, bulk edit
-  - Root directory management, remove-books-by-directory
-  - Settings (theme, font size, sidebar state), in-app logs
-- [ ] Catalog every IPC channel in `reference/src/preload.ts` /
-      `reference/src/index.ts` → becomes the Tauri command/event API surface.
-- [ ] Catalog every `localStorage` key (`atomic_settings`, `audiobook_bookmarks`,
-      `audiobook_progress`, `readit-eq-bands`, etc.) → becomes SQLite schema rows
-      or config file entries.
-- [ ] Tag the last pre-migration commit; create a `tauri-migration` branch.
-      The Electron app stays buildable from `reference/` until parity is
-      reached.
+- [x] Feature checklist with the real state of each feature (appendix).
+- [x] Catalog of IPC channels, events and custom protocols (appendix).
+- [x] Catalog of `localStorage` keys (appendix).
+- [x] Tag the last pre-migration commit as `electron-final`. Work stays on
+      `master`; there is no migration branch.
+- [ ] Confirm `reference/` can still be packaged and run. Its bundles compile,
+      but packaging produced no app (see "Building the reference").
 
 **Exit criteria:** Written parity checklist (this doc's appendix) that QA can
 be done against.
 
 ---
 
-## Phase 1 — CachyOS Dev Environment & Tauri Scaffold
+## Phase 1 — Tauri Scaffold on macOS
 
-**Goal:** `cargo tauri dev` shows the existing React UI inside a Tauri window
-on this CachyOS machine, with no functionality wired yet.
+**Goal:** `npm run tauri dev` shows the existing React UI in a Tauri window on
+this Mac, with no backend functionality wired yet.
 
-### System dependencies (CachyOS/Arch)
+### Prerequisites (macOS)
 
-```bash
-sudo pacman -S --needed \
-  webkit2gtk-4.1 base-devel curl wget file \
-  openssl appmenu-gtk-module libappindicator-gtk3 librsvg \
-  gtk3 libsoup-3.0 javascriptcoregtk-4.1
-```
-
-### Rust toolchain
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-rustup default stable
-# Apple Silicon target for later (cross-checking types only; real mac builds on the MacBook):
-rustup target add aarch64-apple-darwin
-```
+- Xcode Command Line Tools: `xcode-select --install`
+- Rust stable via rustup, with the `aarch64-apple-darwin` target
+- Node.js and npm (the Tauri CLI is a dev dependency, so no global install)
 
 ### Scaffold
 
-- [ ] `npm create tauri-app` is **not** used directly; instead scaffold Tauri
-      at the repo root (alongside `reference/`):
-  - `cargo install tauri-cli --locked` (or use `npm i -D @tauri-apps/cli`)
-  - `npm run tauri init` at the root → creates `src-tauri/` and a fresh Vite
-    `src/` (separate from `reference/src/`)
-- [ ] Replace the Webpack renderer with **Vite** (Tauri's default and far
-      simpler): copy the renderer from `reference/src/` into the root `src/`
-      (entry `reference/src/renderer.ts` → root `index.html` + `src/main.tsx`),
-      port `reference/postcss.config.mjs` and `reference/tailwind.config.ts`
-      as-is.
-- [ ] Configure `src-tauri/tauri.conf.json`:
-  - `identifier`: `com.atomic.audiobookplayer`
-  - `frontendDist`: Vite build output
-  - Window defaults matching the current Electron BrowserWindow (size, min
-    size — see `reference/src/index.ts`)
-- [ ] Verify: `npm run tauri dev` renders the React app (pages will be broken
-      where they call `window.electronAPI` — expected at this stage).
+- [ ] Vite + React 19 + Tailwind 3 at the repo root; `src-tauri/` for Rust.
+- [ ] Copy the renderer from `reference/src/`, leaving out the Electron main
+      process, preload and scanner.
+- [ ] `src/api/` replaces `window.electronAPI`, stubbed until Phases 2 and 3.
+- [ ] `tauri.conf.json`: identifier `com.atomic.audiobookplayer`, window
+      1200x800, minimum 900x600.
 
-**Linux-only note:** WebKitGTK differs subtly from Chromium. Check Tailwind
-dark-mode class toggling and custom scrollbar CSS early.
-
-**Exit criteria:** App window opens on CachyOS, router navigates, theme toggle
-works, IPC calls fail gracefully (stubbed).
+**Exit criteria (macOS):** the window opens, every route renders, the theme
+toggle works, and stubbed calls don't crash the UI. Debian/Ubuntu and Windows
+repeat this check in their own phases.
 
 ---
 
@@ -133,7 +112,7 @@ SQLite database, exposed via Tauri commands.
 - [ ] Crates: `rusqlite` (with `bundled`), `serde`, `serde_json`, `dirs`,
       `thiserror`, `tokio`.
 - [ ] DB location: `dirs::data_dir()/atomic-audiobook-player/library.db`
-      (XDG on Linux, `~/Library/Application Support` on macOS — same code).
+      (`~/Library/Application Support` on macOS).
 - [ ] Schema v1 tables:
   - `books` (from `LibraryBook`: id, title, author, narrator, cover path,
     directory, duration, progress, status, liked, timestamps)
@@ -147,7 +126,9 @@ SQLite database, exposed via Tauri commands.
   - `logs` (optional; or keep a rolling log file via `tracing` + `tracing-appender`)
 - [ ] Migration command: one-time import that reads existing `library.json`,
       `root_directories.json`, and (via a JS-side export) `localStorage` keys,
-      then writes them into SQLite.
+      then writes them into SQLite. **Open question:** Tauri's webview can't
+      read Electron's `localStorage`, and `reference/` is frozen, so decide how
+      to export bookmarks and progress, or whether that data is worth keeping.
 - [ ] Tauri commands: `get_books`, `upsert_book`, `update_progress`,
       `toggle_like`, `get/set_setting`, `add/remove_root_directory`, etc.
 - [ ] Frontend: write a thin root-level `src/api/` TS module wrapping
@@ -173,7 +154,8 @@ events.
       extraction/resize if desired).
 - [ ] Reproduce the two-phase algorithm:
   1. **Discovery:** walk root directories, find leaf dirs containing audio
-     files (`.mp3`, `.m4a`, `.m4b`, `.flac`, `.ogg`, `.opus`, `.wav`, `.aac`).
+     files (`.mp3`, `.m4a`, `.m4b`, `.flac`, `.ogg`, `.opus`, `.wav`, `.aac`,
+     `.wma`). Check `.wma` support in `lofty` before promising it.
   2. **Processing:** parse first file for book-level metadata (title, author,
      album artist, embedded cover), then each file for chapter durations.
 - [ ] Emit progress events to the frontend:
@@ -188,7 +170,7 @@ events.
 - [ ] Tests: unit-test the scanner against a fixture directory tree
       (`cargo test`), including malformed metadata and non-audio junk files.
 
-**Exit criteria:** Point the app at a real audiobook folder on CachyOS; scan
+**Exit criteria:** Point the app at a real audiobook folder on macOS; scan
 completes, books appear with covers/durations, progress overlay behaves as
 before.
 
@@ -223,7 +205,7 @@ phase — plan extra time.
       playback last. Do not let this block Phases 2–3.
 
 **Exit criteria:** Full playback with seek, speed, volume, and working 5-band
-EQ on CachyOS; resume-from-position works across restarts.
+EQ on macOS; resume-from-position works across restarts.
 
 ---
 
@@ -245,71 +227,68 @@ gone from the dev path.
       it via a command (replaces `readit_logs` localStorage ring buffer).
 - [ ] Media keys / system tray (if desired): `tauri-plugin-global-shortcut`,
       tray icon API.
-- [ ] Delete the entire `reference/` directory (Electron main, preload,
-      scanner, webpack configs, `forge.config.ts`, Electron deps) — parity is
-      proven, the frozen copy is no longer needed.
+- [ ] Keep `reference/` until Phases 7 and 8 are done; it is deleted in Phase 9.
 
 **Exit criteria:** Parity checklist fully checked; `npm run tauri dev` is the
 only dev workflow.
 
 ---
 
-## Phase 6 — Linux Packaging & Release
+## Phase 6 — macOS Packaging & Release
 
-**Goal:** Installable artifacts built on CachyOS.
+**Goal:** an installable Apple Silicon build.
 
-- [ ] `npm run tauri build` → produces AppImage + `.deb` in
-      `src-tauri/target/release/bundle/`.
-- [ ] For Arch/CachyOS: write a `PKGBUILD` (build from source or repackage the
-      AppImage); optionally publish to the AUR.
-- [ ] CI (GitHub Actions): `ubuntu-latest` runner with webkit2gtk deps,
-      `cargo build --release`, bundle, upload artifacts.
-- [ ] App metadata: desktop entry, icon set (`.png` + `.icns` generated via
-      `tauri icon`), AppStream metainfo for Linux stores.
-
-**Exit criteria:** Fresh CachyOS install can install and run the app from the
-packaged artifact.
-
----
-
-## Phase 7 — macOS (Apple Silicon) Port
-
-**Goal:** Same codebase running natively on a MacBook with Apple Silicon.
-Development shifts to the MacBook for this phase. **No Intel support.**
-
-- [ ] Prerequisites on the MacBook: Xcode CLT, rustup +
-      `aarch64-apple-darwin` (default on ARM Macs), Node.
-- [ ] Verify portability assumptions made earlier:
-  - All paths via `dirs` crate (no hardcoded XDG paths)
-  - No Linux-only crates; `cpal`/`symphonia`/`lofty` are already
-    cross-platform — expect only cfg-gated edge cases
-  - WebKit on macOS is WKWebView (not WebKitGTK) — re-test UI, especially
-    custom scrollbars, backdrop filters, and font rendering
-- [ ] `tauri.conf.json` macOS settings: minimum system version 12+
-      (Apple Silicon baseline), `entitlements` (audio, file read for library
-      dirs), hardened runtime.
-- [ ] File access: macOS sandbox requires user-selected folders via native
-      picker (`tauri-plugin-dialog`) — the root-directory flow should already
-      use this; verify security-scoped bookmarks if sandboxing is enabled.
 - [ ] `npm run tauri build` → `.app` + `.dmg` (arm64).
-- [ ] Optional: Apple Developer signing + notarization (`tauri signer`,
-      `notarytool`) for Gatekeeper-clean distribution.
-- [ ] CI: add `macos-latest` (ARM) runner building the `aarch64` bundle.
+- [ ] Minimum system version, entitlements and hardened runtime.
+- [ ] Library folders chosen through the native picker
+      (`tauri-plugin-dialog`); check access survives a restart.
+- [ ] App icon set generated with `tauri icon`.
+- [ ] Optional: Developer ID signing and notarization.
+- [ ] CI: macOS ARM runner that tests and builds the bundle.
 
-**Exit criteria:** Signed (or ad-hoc) `.dmg` runs on Apple Silicon with full
-feature parity.
+**Exit criteria:** the `.dmg` installs and runs on Apple Silicon with the
+macOS column in `SYNC.md` fully verified.
 
 ---
 
-## Phase 8 — Post-Migration Hardening
+## Phase 7 — Debian/Ubuntu Catch-up
 
+**Done on a Debian or Ubuntu machine, not from the Mac.**
+
+- [ ] Install the Linux prerequisites Tauri documents for that release.
+- [ ] Run the existing tests and the Phase 1 check, and record the results.
+- [ ] Work through the Debian/Ubuntu list in `SYNC.md`, writing that OS's code
+      and tests as each item comes up.
+- [ ] Package a `.deb`, install it on a clean system, add a Linux CI job.
+
+**Exit criteria:** the Debian/Ubuntu column in `SYNC.md` matches macOS.
+
+---
+
+## Phase 8 — Windows Catch-up
+
+**Done on a Windows machine, not from the Mac.**
+
+- [ ] Install the Windows prerequisites Tauri documents.
+- [ ] Run the existing tests and the Phase 1 check, and record the results.
+- [ ] Work through the Windows list in `SYNC.md`, writing that OS's code and
+      tests as each item comes up.
+- [ ] Package an installer, install it on a clean system, add a Windows CI job.
+
+**Exit criteria:** the Windows column in `SYNC.md` matches macOS.
+
+---
+
+## Phase 9 — Post-Migration Hardening
+
+- [ ] Delete `reference/` once all three platforms match.
 - [ ] `cargo clippy`, `cargo fmt`, `cargo audit` in CI; `cargo deny` for
       license checks.
 - [ ] Integration tests for scanner + persistence (`tempfile` fixtures).
 - [ ] Crash reporting / panic hook writing to the log dir.
-- [ ] Auto-updates: `tauri-plugin-updater` (both platforms).
+- [ ] Auto-updates: `tauri-plugin-updater` (all platforms).
 - [ ] Write a new root `README.md` (the Electron one lives in
-      `reference/README.md` until Phase 5) and update `AGENTS.md` for the new
+      `reference/README.md` until then) and update `AGENTS.md` for the new
       architecture.
 
 ---
@@ -320,20 +299,114 @@ feature parity.
 |------|-----------|
 | Native audio engine (seek/EQ/gapless) is the hardest piece | Phase 4 escape hatch: keep `<audio>` + `asset://` until the Rust engine proves out |
 | M4B/chapter metadata differences between `music-metadata` and `lofty` | Fixture-test scanner against the real library early in Phase 3 |
-| WebKitGTK rendering quirks on Linux | Smoke-test UI in Phase 1 before porting logic |
-| WKWebView vs WebKitGTK divergence on macOS | Re-run full UI pass at start of Phase 7 |
+| Each OS uses a different webview | Full UI pass on each OS at the start of its phase; results go in `SYNC.md` |
+| Debian/Ubuntu and Windows drift far behind macOS | `SYNC.md` updated in every feature commit, so the gap is always visible |
 | Data loss during localStorage→SQLite migration | One-time importer keeps originals untouched; additive schema migrations only |
-| Scope creep (new UI, new features) | Strict parity-first rule until Phase 8 |
+| Scope creep (new UI, new features) | Strict parity-first rule until Phase 9, except the Electron bugs listed in the appendix |
 
-## Appendix — Parity Checklist (fill in during Phase 0)
+## Appendix — Phase 0 Inventory
 
-- [ ] Scan root directories → books with metadata, covers, chapter durations
-- [ ] Play/pause/seek/speed/volume
-- [ ] Resume position; per-book progress; 30s sync; sync on pause/exit
-- [ ] 5-band EQ with persisted gains
-- [ ] Bookmarks CRUD
-- [ ] Collections CRUD + bulk edit
-- [ ] Likes; library view modes; remove by directory
-- [ ] Settings: theme, font size, sidebar state
-- [ ] In-app log viewer
-- [ ] First-launch root-directory modal; scan progress overlay
+Taken from the code in `reference/src/`. Behavior was read, not exercised in
+the running Electron app.
+
+### Feature parity
+
+**Working**: port as is. **Partial**: works with a defect. **UI only**: the
+control exists but does nothing. IDs are shared with `SYNC.md` and `TODO.md`.
+
+| ID | Feature | Electron state | Notes |
+|----|---------|----------------|-------|
+| UI-1 | Window, seven routes, sidebar | Working | 1200x800, minimum 900x600; `HashRouter` |
+| UI-2 | Theme (light/system/dark), font size, sidebar state | Working | Theme is applied by `ThemeToggle`, which only Home and Settings show; Home is always the first page |
+| UI-3 | First-launch folder modal, scan overlay | Working | |
+| UI-4 | Home search box, notifications panel | UI only | Search text is never used; the list is always empty |
+| LIB-1 | Scan: find audio folders, read tags and durations | Working | Includes `.wma`; narrator comes from the composer tag |
+| LIB-2 | Covers: image in folder, else embedded art | Working | Writes `.cover_embedded.*` into the user's audiobook folder |
+| LIB-3 | Scan progress and cancel | Partial | B1 |
+| LIB-4 | Add or remove folders | Partial | B2 |
+| LIB-5 | Library views (grid, list, folder), filters, sort | Working | |
+| LIB-6 | Likes | Partial | B3 |
+| LIB-7 | Bulk edit (author, genre, year, narrator) | Partial | A rescan replaces the edits with file tags |
+| PLAY-1 | Play, pause, seek, skip, speed, volume boost | Working | Boost is 2x gain |
+| PLAY-2 | Keyboard: Space, Left, Right | Partial | B8 |
+| PLAY-3 | Chapter auto-advance and book progress | Partial | B4 |
+| PLAY-4 | Resume position | Partial | One slot for the whole app, not one per book |
+| PLAY-5 | Sleep timer (player) | Working | |
+| PLAY-6 | 5-band EQ (Settings page) | Partial | B5; 60/250/1000/4000/16000 Hz, Q 1.4 |
+| PLAY-7 | EQ menu in the player | UI only | Never reaches the audio engine |
+| PLAY-8 | Queue, next and previous | Partial | B7 |
+| DATA-1 | Bookmarks in the player | Working | 5-second auto-save with note |
+| DATA-2 | Bookmarks page | UI only | B6 |
+| DATA-3 | Collections | Partial | Memory only, lost when leaving the page; "Play Collection" only opens it |
+| DATA-4 | Preferences in `atomic_settings` | UI only | All 18 are saved, none is read outside the Settings page |
+| DATA-5 | Log viewer | Partial | Only three startup lines are ever logged |
+
+### Electron bugs to fix while porting
+
+- **B1** Cancelling a scan, or rescanning one folder, overwrites `library.json`
+  with only the books found in that run.
+- **B2** Removing `/Books` also removes books under `/Books2`, because it
+  compares path text rather than folders.
+- **B3** A like isn't saved when you click it. Opening Settings reloads the
+  library from disk and drops any unsaved likes.
+- **B4** A book opened for the first time gets no progress entry, so it doesn't
+  advance to the next chapter or record progress. Books that do get an entry
+  are given 1 total chapter and start at the second file.
+- **B5** Saved EQ bands are skipped until the first play creates the filters,
+  and nothing applies them afterwards until a band is changed or the hook
+  remounts.
+- **B6** The Bookmarks page never loads the saved bookmarks.
+- **B7** Next or Previous with an empty queue selects no track, which crashes
+  the page.
+- **B8** While the player is open, Space is swallowed in text fields too.
+
+### IPC surface
+
+| Channel | `electronAPI` method | Rust phase |
+|---------|----------------------|------------|
+| `dialog:openDirectory` | `selectDirectory` | 2 |
+| `scanner:start` | `startScan` | 3 |
+| `scanner:cancel` | `cancelScan` | 3 |
+| `library:load` | `loadLibrary` | 2 |
+| `library:save` | `saveLibrary` | 2 |
+| `library:removeByDirectory` | `removeBooksByDirectory` | 2 |
+| `directories:load` | `loadDirectories` | 2 |
+| `directories:save` | `saveDirectories` | 2 |
+
+Events to the UI: `scanner:progress`, `scanner:book-found`, `scanner:complete`,
+`scanner:error` (`onScanProgress`, `onBookFound`, `onScanComplete`,
+`onScanError`).
+
+Custom protocols: `audiobook-cover://` (images) and `audiobook-file://` (audio,
+with Range requests).
+
+### Persisted data
+
+Files in Electron's `userData` folder: `library.json`, `root_directories.json`.
+
+| `localStorage` key | Holds |
+|--------------------|-------|
+| `atomic_settings` | 18 preferences |
+| `atomic_font_size` | `sm`, `md` or `lg` |
+| `themeMode` | `light`, `dark` or `system` |
+| `atomic_sidebar_collapsed` | `true` or `false` |
+| `library_view_mode` | `grid`, `list` or `folder` |
+| `audiobook_bookmarks` | Bookmark list |
+| `audiobook_progress` | Progress and chapter per book |
+| `audiobook_playback_position` | Last position, one book only |
+| `readit-eq-bands` | Five gains in dB |
+| `readit-eq-presets` | Custom EQ presets |
+| `readit-eq-active` | Active preset id |
+| `readit_logs` | Last 500 log entries |
+
+### Building the reference
+
+Checked 2026-12-17 on macOS arm64 with Node 26.15 and npm 11.21, in a copy
+outside the repo so `reference/` stayed untouched:
+
+- `npm ci` fails: the lockfile lacks `encoding` and `iconv-lite`. `npm install`
+  works but rewrites `package-lock.json`, so run it in a copy.
+- `npm run package` compiles the main and renderer bundles and exits 0, but
+  stops at "Finalizing package" and writes no `out/` folder. Cause unknown; an
+  older Node LTS is the first thing to try.
+- `npm start` was not tried.

@@ -1,15 +1,57 @@
-# Atomic Audio book Player - TODO
+# Atomic Audiobook Player: TODO
 
-## Notion roadmap sync - 2026-10-24
+[Project page in Notion](https://www.notion.so/9d18160df9668231870101bb172439c7)
 
-[Project page in Notion](https://www.notion.so/9d18160df9668231870101bb172439c7).
-HEAD 280caf0 (2026-08-11); Electron reference is frozen and the root awaits the Tauri migration. MIGRATION.md remains the detailed plan, with no completed migration phases.
+Current OS: **macOS**. `MIGRATION.md` has the detail for each phase, `SYNC.md`
+tracks where each OS stands. Update this file and `SYNC.md` in the same commit
+as the work. Work stays on `master`.
 
-### Next work from the project page
+## Phase 0: Inventory
 
-- [ ] Complete Phase 0 feature, IPC and localStorage inventory and parity checklist while preserving the buildable reference.
-- [ ] Proceed through Tauri scaffold, Rust persistence/scanner/audio, feature parity, Linux packaging and Apple Silicon acceptance.
-- [ ] Keep work on master under the global workflow; MIGRATION.md's historical suggestion to create a branch does not authorize switching branches.
+- [x] Feature, IPC and storage inventory (`MIGRATION.md` appendix)
+- [x] Create `SYNC.md`
+- [x] Tag the last pre-migration commit as `electron-final`
+- [ ] Find out why packaging `reference/` produces no app
 
-This is a documentation reconciliation; no new application verification is claimed.
+## Phase 1: Tauri scaffold (macOS)
 
+- [ ] Vite + React 19 + Tailwind 3 at the root, `src-tauri/` for Rust
+- [ ] Copy the renderer from `reference/src/`
+- [ ] `src/api/` with stubs in place of `window.electronAPI`
+- [ ] Typecheck, `cargo check`, and every route checked in the Tauri window
+
+## Phase 2: Persistence (macOS)
+
+- [ ] Decide whether existing Electron bookmarks and progress must be imported
+- [ ] SQLite schema and Rust commands; folder picker
+- [ ] Move `localStorage` data to SQLite
+- [ ] Fix B2 (folder removal), B3 (likes), B6 (Bookmarks page), DATA-3 (collections)
+
+## Phase 3: Scanner (macOS)
+
+- [ ] Rust scanner with progress, cancel and covers
+- [ ] Fix B1 (scan wipes other books); keep bulk edits across rescans (LIB-7)
+
+## Phase 4: Audio (macOS)
+
+- [ ] Rust playback and EQ
+- [ ] Fix B4 (auto-advance and progress), B5 (EQ on first play), B7 (empty queue), B8 (Space in text fields)
+- [ ] Resume position per book (PLAY-4)
+
+## Phase 5 and 6: Parity, then macOS package
+
+- [ ] Every macOS row in `SYNC.md` verified
+- [ ] Decide what to do with the UI-only features (UI-4, PLAY-7, DATA-4)
+- [ ] `.dmg` for Apple Silicon
+
+## Phase 7: Debian/Ubuntu catch-up (on that machine)
+
+- [ ] Work through its list in `SYNC.md`
+
+## Phase 8: Windows catch-up (on that machine)
+
+- [ ] Work through its list in `SYNC.md`
+
+## Phase 9: Hardening
+
+- [ ] See `MIGRATION.md`; includes deleting `reference/`
