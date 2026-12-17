@@ -11,7 +11,6 @@ as the work. Work stays on `master`.
 - [x] Feature, IPC and storage inventory (`MIGRATION.md` appendix)
 - [x] Create `SYNC.md`
 - [x] Tag the last pre-migration commit as `electron-final`
-- [ ] Find out why packaging `reference/` produces no app
 
 ## Phase 1: Tauri scaffold (macOS)
 

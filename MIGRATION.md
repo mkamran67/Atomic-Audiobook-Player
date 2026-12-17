@@ -23,9 +23,9 @@ example). Where something is OS-specific, log it in `SYNC.md`.
 The repo uses a split layout for the duration of the migration:
 
 - **`reference/`** — the frozen Electron app (React renderer, Electron main,
-  scanner, webpack/Forge configs), moved here intact. It stays buildable
-  (`cd reference && npm install && npm start`) and acts as the read-only
-  source of truth for feature parity. Migration phases **port code from
+  scanner, webpack/Forge configs), moved here intact. It is a
+  read-only starting point that the Rust app improves on, and it doesn't need
+  to build or run. Migration phases **port code from
   `reference/`** into the new app; `reference/` itself is never modified and
   is deleted once all three platforms have caught up.
   The last commit before the split is tagged `electron-final`.
@@ -70,8 +70,6 @@ can be reconsidered later as a separate effort.
 - [x] Catalog of `localStorage` keys (appendix).
 - [x] Tag the last pre-migration commit as `electron-final`. Work stays on
       `master`; there is no migration branch.
-- [ ] Confirm `reference/` can still be packaged and run. Its bundles compile,
-      but packaging produced no app (see "Building the reference").
 
 **Exit criteria:** Written parity checklist (this doc's appendix) that QA can
 be done against.
@@ -400,6 +398,9 @@ Files in Electron's `userData` folder: `library.json`, `root_directories.json`.
 | `readit_logs` | Last 500 log entries |
 
 ### Building the reference
+
+`reference/` is there to read and improve on. It doesn't need to run, and its
+bugs are not behavior to preserve. For the record:
 
 Checked 2026-12-17 on macOS arm64 with Node 26.15 and npm 11.21, in a copy
 outside the repo so `reference/` stayed untouched:

@@ -7,7 +7,9 @@ The app is moving from Electron to **Tauri v2 (Rust + React)**.
 - `MIGRATION.md`: the plan, the feature inventory and known Electron bugs.
 - `TODO.md`: the work, by phase.
 - `SYNC.md`: what each OS has implemented and verified, and what it owes.
-- `reference/`: the frozen Electron app. Read it, never edit it.
+- `reference/`: the frozen Electron app. Read it, never edit it. It is a
+  starting point to improve on: don't spend time making it run, and don't copy
+  its bugs.
 
 Rules:
 
