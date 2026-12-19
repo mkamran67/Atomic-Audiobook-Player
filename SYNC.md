@@ -42,12 +42,12 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | LIB-3 | Scan progress and cancel | Stubbed | Not started | Not started |
 | LIB-4 | Add or remove folders | Implemented | Not started | Not started |
 | LIB-5 | Views, filters, sort | Stubbed | Not started | Not started |
-| LIB-6 | Likes | Stubbed | Not started | Not started |
+| LIB-6 | Likes | Implemented | Not started | Not started |
 | LIB-7 | Bulk edit | Stubbed | Not started | Not started |
 | PLAY-1 | Play, seek, skip, speed, volume | Stubbed | Not started | Not started |
 | PLAY-2 | Keyboard shortcuts | Stubbed | Not started | Not started |
 | PLAY-3 | Auto-advance and progress | Stubbed | Not started | Not started |
-| PLAY-4 | Resume position | Stubbed | Not started | Not started |
+| PLAY-4 | Resume position | Implemented | Not started | Not started |
 | PLAY-5 | Sleep timer | Stubbed | Not started | Not started |
 | PLAY-6 | 5-band EQ | Stubbed | Not started | Not started |
 | PLAY-7 | EQ menu in the player | Stubbed | Not started | Not started |
@@ -78,6 +78,10 @@ macOS notes:
   window. DATA-4 preferences are saved but still not read outside Settings.
 - UI-3: the scan overlay now hides whenever no scan is running. It used to stay
   up for good if a scan ended at once (the Phase 3 stub) or never started.
+- LIB-6, PLAY-4: likes, book progress and a resume position per book are
+  saved through their own commands (`src-tauri/src/progress.rs`); progress no
+  longer rewrites the whole library. Covered by `cargo test` only: the database
+  here has no books, and resume needs audio (Phase 4). Not checked in the window.
 
 ## Catch-up lists
 

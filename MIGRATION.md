@@ -133,8 +133,8 @@ SQLite database, exposed via Tauri commands.
       is frozen, and the Bookmarks page never showed saved bookmarks (B6).
 - [ ] Tauri commands: library and folders done; `get_settings` and
       `set_setting` done (`src-tauri/src/settings.rs`, read through
-      `src/api/prefs.ts`); likes, progress, playback state, bookmarks and
-      collections to come.
+      `src/api/prefs.ts`); likes, progress and playback state done
+      (`src-tauri/src/progress.rs`); bookmarks and collections to come.
 - [ ] Frontend: write a thin root-level `src/api/` TS module wrapping
       `@tauri-apps/api/core.invoke`, then swap the `window.electronAPI.*` call
       sites (see `reference/src/preload.ts` for the full surface) and

@@ -13,6 +13,7 @@ import { setCurrentTrack, addToQueue, setPlayerCollapsed } from '../../store/pla
 import { useBookProgress } from '../../hooks/useBookProgress';
 import { getPref, setPref } from '../../api/prefs';
 import type { LibraryBook } from '../../types/library';
+import { api } from '../../api';
 
 type ViewMode = 'grid' | 'list' | 'folder';
 type StatusFilter = 'all' | 'not-started' | 'in-progress' | 'completed' | 'new-arrivals' | 'liked';
@@ -143,7 +144,9 @@ export default function LibraryPage() {
   };
 
   const handleToggleLike = (id: string) => {
+    const liked = !libraryBooks.find((b) => b.id === id)?.liked;
     dispatch(toggleLike(id));
+    api.setLiked(id, liked).catch((e) => console.error('[library] could not save like', e));
   };
 
   const handleBookClick = (book: LibraryBook) => {

@@ -173,14 +173,16 @@ export default function AudioPlayer({
 
   // Load chapter audio when track or chapter changes
   useEffect(() => {
-    if (currentChapterData?.filePath && currentTrack) {
-      const saved = loadPosition();
-      const startTime =
-        saved?.bookId === currentTrack.id && saved?.chapterIndex === currentChapterIndex
-          ? saved.timeOffset
-          : 0;
-      engine.loadAndPlay(currentChapterData.filePath, startTime);
-    }
+    if (!currentChapterData?.filePath || !currentTrack) return;
+    // A slow reply for a track we've already left must not start it.
+    let cancelled = false;
+    const filePath = currentChapterData.filePath;
+    loadPosition(currentTrack.id).then((saved) => {
+      if (cancelled) return;
+      const startTime = saved?.chapterIndex === currentChapterIndex ? saved.positionSecs : 0;
+      engine.loadAndPlay(filePath, startTime);
+    });
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id, currentChapterIndex, currentChapterData?.filePath]);
 

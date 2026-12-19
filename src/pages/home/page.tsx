@@ -42,7 +42,7 @@ export default function HomePage() {
     useBookProgress(keepReadingForProgress);
 
   const { isPlaying } = useAudioEngine();
-  useProgressSync(progressMap, currentTrack?.id ?? null, isPlaying, books, dispatch);
+  useProgressSync(progressMap, currentTrack?.id ?? null, isPlaying, dispatch);
 
   // Derive stats from library
   const uniqueAuthors = new Set(books.map((b) => b.author)).size;

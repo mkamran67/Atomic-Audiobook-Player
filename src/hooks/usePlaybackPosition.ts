@@ -1,32 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { api, type PlaybackState } from '../api';
 
-const STORAGE_KEY = 'audiobook_playback_position';
-
-export interface PlaybackPosition {
-  bookId: string;
-  chapterIndex: number;
-  timeOffset: number;
-  updatedAt: number;
-}
-
-function readPosition(): PlaybackPosition | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as PlaybackPosition;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-function writePosition(pos: PlaybackPosition): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pos));
-  } catch {
-    // ignore
-  }
-}
-
+/** Saves where the current book is, one position per book, in the backend. */
 export function usePlaybackPosition(
   bookId: string | null,
   chapterIndex: number,
@@ -37,13 +12,8 @@ export function usePlaybackPosition(
 
   const savePosition = useCallback(() => {
     if (!bookId) return;
-    const time = getCurrentTime();
-    writePosition({
-      bookId,
-      chapterIndex,
-      timeOffset: time,
-      updatedAt: Date.now(),
-    });
+    api.savePlaybackState(bookId, chapterIndex, getCurrentTime())
+      .catch((e) => console.error('[playback] could not save position', e));
   }, [bookId, chapterIndex, getCurrentTime]);
 
   // Auto-save every 5 seconds while playing
@@ -73,15 +43,17 @@ export function usePlaybackPosition(
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, [savePosition]);
 
-  const loadPosition = useCallback((): PlaybackPosition | null => {
-    return readPosition();
+  const loadPosition = useCallback(async (id: string): Promise<PlaybackState | null> => {
+    try {
+      return await api.getPlaybackState(id);
+    } catch (e) {
+      console.error('[playback] could not load position', e);
+      return null;
+    }
   }, []);
 
   const clearPosition = useCallback((id: string) => {
-    const pos = readPosition();
-    if (pos?.bookId === id) {
-      localStorage.removeItem(STORAGE_KEY);
-    }
+    api.clearPlaybackState(id).catch((e) => console.error('[playback] could not clear position', e));
   }, []);
 
   return { savePosition, loadPosition, clearPosition };

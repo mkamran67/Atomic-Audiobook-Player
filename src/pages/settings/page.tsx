@@ -156,6 +156,7 @@ export default function SettingsPage() {
       confirmLabel: 'Clear History',
       onConfirm: () => {
         localStorage.removeItem('audiobook_progress');
+        api.clearPlaybackState(null).catch((e) => console.error('[settings] could not clear playback', e));
         setConfirmOpen(null);
         triggerToast('Listening history cleared');
       },

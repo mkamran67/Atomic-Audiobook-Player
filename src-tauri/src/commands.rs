@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::error::{Error, Result};
 use crate::library::{self, Book};
+use crate::progress::{self, Playback};
 use crate::settings;
 
 pub struct Db(pub Mutex<Connection>);
@@ -65,4 +66,29 @@ pub fn get_settings(db: State<Db>) -> Result<std::collections::HashMap<String, s
 #[tauri::command]
 pub fn set_setting(db: State<Db>, key: String, value: serde_json::Value) -> Result<()> {
     settings::set(&*db.lock()?, &key, &value)
+}
+
+#[tauri::command]
+pub fn set_liked(db: State<Db>, id: String, liked: bool) -> Result<()> {
+    progress::set_liked(&*db.lock()?, &id, liked)
+}
+
+#[tauri::command]
+pub fn set_book_progress(db: State<Db>, id: String, progress: f64, status: String) -> Result<()> {
+    progress::set_progress(&*db.lock()?, &id, progress, &status)
+}
+
+#[tauri::command]
+pub fn get_playback_state(db: State<Db>, book_id: String) -> Result<Option<Playback>> {
+    progress::get_playback(&*db.lock()?, &book_id)
+}
+
+#[tauri::command]
+pub fn save_playback_state(db: State<Db>, book_id: String, chapter_index: i64, position_secs: f64) -> Result<()> {
+    progress::save_playback(&*db.lock()?, &book_id, chapter_index, position_secs)
+}
+
+#[tauri::command]
+pub fn clear_playback_state(db: State<Db>, book_id: Option<String>) -> Result<()> {
+    progress::clear_playback(&*db.lock()?, book_id.as_deref())
 }

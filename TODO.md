@@ -29,7 +29,8 @@ as the work. Work stays on `master`.
 - [ ] Check in the window: add and remove folders, restart, folders survive
 - [x] Settings in SQLite: preferences, theme, font size, sidebar, library view, EQ bands and presets
 - [ ] Check in the window: change each setting, restart, it survives
-- [ ] Commands for likes, progress and playback state (B3, PLAY-4)
+- [x] Commands for likes, progress and playback state (B3, PLAY-4)
+- [ ] Check in the window: like a book, restart, the like survives
 - [ ] Commands for bookmarks (B6) and collections (DATA-3)
 - [ ] Logs stay in `localStorage` until Phase 5 moves them to `tracing`
 
@@ -43,6 +44,7 @@ as the work. Work stays on `master`.
 - [ ] Rust playback and EQ
 - [ ] Fix B4 (auto-advance and progress), B5 (EQ on first play), B7 (empty queue), B8 (Space in text fields)
 - [ ] Resume position per book (PLAY-4)
+- [ ] Move `useBookProgress` (current chapter) out of `localStorage` with the B4 fix
 
 ## Phase 5 and 6: Parity, then macOS package
 
