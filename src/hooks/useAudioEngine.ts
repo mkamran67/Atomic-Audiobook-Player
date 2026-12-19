@@ -76,11 +76,11 @@ export function useAudioEngine() {
 
   const loadAndPlay = useCallback(async (filePath: string, startTime?: number) => {
     setError(null);
-    engine.loadChapter(filePath, startTime);
     try {
+      await engine.loadChapter(filePath, startTime);
       await engine.play();
     } catch {
-      // source not ready yet, user will click play
+      // the error event already reported it
     }
   }, [engine]);
 

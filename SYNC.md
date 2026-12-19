@@ -95,6 +95,12 @@ macOS notes:
   yet, so MP3/M4B tags (including ID3v2.3 years), real covers, the overlay and
   cancel are not verified. WMA is no longer supported. Embedded covers live in
   `~/Library/Caches/atomic-audiobook-player/covers`.
+- Phase 4a (PLAY-1, partly): playback is native (`src-tauri/src/audio/`).
+  `cargo test` covers decoding, seeking, channel and rate conversion and
+  pitch at 1.5x on generated files; `cargo test -- --ignored
+  player_on_the_real_device` plays a silent file through CoreAudio (play,
+  pause, seek, end). Not yet heard in the window on real books. Speed,
+  volume, boost and EQ are still ignored until 4b.
 
 ## Catch-up lists
 
@@ -114,6 +120,9 @@ Work through these on the machine itself, then record the result above.
       characters stored correctly?
 - [ ] Phase 3: does `cargo test` pass, where does `dirs::cache_dir()` put the
       covers, and do covers show through the asset protocol?
+- [ ] Phase 4: do libopus and signalsmith-stretch (C and C++) build? Which cpal
+      host is used (ALSA, PulseAudio, PipeWire), and is its default format f32?
+      `Output::open` refuses anything else. Run the `--ignored` device test.
 
 ### Windows
 
@@ -132,6 +141,9 @@ Work through these on the machine itself, then record the result above.
       with `/`. Do `C:\` and UNC cover paths need converting, and does the asset
       scope accept them? Do book ids match Electron's (it hashed the path with
       backslashes)?
+- [ ] Phase 4: do libopus and signalsmith-stretch build with MSVC? Is the
+      WASAPI default format f32 (`Output::open` refuses anything else)? Run the
+      `--ignored` device test.
 
 ## Switching to another OS
 

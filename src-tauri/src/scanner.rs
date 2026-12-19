@@ -321,26 +321,7 @@ mod tests {
     use lofty::picture::{Picture, PictureType};
     use lofty::tag::{Tag, TagExt, TagType};
 
-    /// A silent mono 8 kHz 8-bit WAV of `secs` seconds.
-    fn wav(path: &Path, secs: u32) {
-        let n = 8000 * secs;
-        let mut b = Vec::new();
-        b.extend_from_slice(b"RIFF");
-        b.extend_from_slice(&(36 + n).to_le_bytes());
-        b.extend_from_slice(b"WAVEfmt ");
-        b.extend_from_slice(&16u32.to_le_bytes());
-        b.extend_from_slice(&1u16.to_le_bytes()); // PCM
-        b.extend_from_slice(&1u16.to_le_bytes()); // mono
-        b.extend_from_slice(&8000u32.to_le_bytes());
-        b.extend_from_slice(&8000u32.to_le_bytes());
-        b.extend_from_slice(&1u16.to_le_bytes());
-        b.extend_from_slice(&8u16.to_le_bytes());
-        b.extend_from_slice(b"data");
-        b.extend_from_slice(&n.to_le_bytes());
-        b.resize(b.len() + n as usize, 128);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, b).unwrap();
-    }
+    use crate::testutil::wav;
 
     fn tag_it(path: &Path) {
         let mut t = Tag::new(TagType::Id3v2);

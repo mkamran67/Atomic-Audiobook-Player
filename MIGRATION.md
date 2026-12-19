@@ -192,30 +192,31 @@ before.
 ## Phase 4 — Rust Audio Engine
 
 **Goal:** Replace `reference/src/audio/AudioEngine.ts` (HTMLAudioElement +
-Web Audio graph) with a native playback pipeline. This is the highest-risk
-phase — plan extra time.
+Web Audio graph) with native playback. The UI keeps `src/audio/AudioEngine.ts`
+as a thin handle that sends commands and listens for `player://` events.
 
-- [ ] Crates: `rodio` (high-level playback, seek, speed), backed by
-      `symphonia` (decoding: mp3/aac/m4b/flac/ogg/opus/wav) and `cpal`
-      (audio output). EQ: `biquad` crate, 5 peaking filters at the current
-      center frequencies (see `reference/src/audio/AudioEngine.ts` for exact
-      values).
-- [ ] Architecture: dedicated audio thread owning a `cpal` output stream;
-      commands (`play`, `pause`, `seek`, `set_volume`, `set_speed`,
-      `set_eq_band`) sent over a channel — mirrors the current singleton
-      `getAudioEngine()` pattern.
-- [ ] Seeking: symphonia-based source supports sample-accurate seek; verify
-      on long M4B files (the current custom protocol exists largely to support
-      Range-request seeking — native file access removes that constraint).
-- [ ] Position reporting: emit `player://position` events (~1 Hz while playing)
-      to drive the progress bar and resume-position persistence.
-- [ ] EQ: chain 5 biquad peaking filters in the sample pipeline; persist band
-      gains via the Phase 2 `settings` table.
-- [ ] Gapless chapter transitions (multi-file books): queue next file's decoder
-      before the current one drains.
-- [ ] Keep an **escape hatch**: if native playback blocks progress, temporarily
-      keep the `<audio>` element fed by Tauri's `asset://` protocol and migrate
-      playback last. Do not let this block Phases 2–3.
+**Decided 2026-12-18:** native Rust, not the webview's `<audio>` element. The
+webview route (asset protocol + the old Web Audio EQ) stays the fallback if
+native playback blocks progress.
+
+- [x] Crates: `symphonia` 0.6 (MP3, AAC/M4A/M4B, ALAC, FLAC, Vorbis, WAV),
+      `symphonia-adapter-libopus` (Opus; libopus is built in), `cpal` 0.18,
+      `signalsmith-stretch`, `rtrb`. Not `rodio`: its symphonia version doesn't
+      match the Opus adapter, and the app needs its own sample pipeline.
+      Not `rubato`: the stretcher also handles the sample-rate change. Not
+      `biquad`: the five peaking filters are a few lines (step 4b).
+- [x] Pipeline (`src-tauri/src/audio/`): decode → match the device's channels
+      → time-stretch by (device rate / file rate) / speed while transposing by
+      file rate / device rate, so speed never changes pitch; skipped when the
+      rates match at 1x → ring buffer → cpal callback.
+- [x] A player thread owns the file, pipeline and device; commands arrive over
+      a channel; `player://state` is sent every 250 ms while playing and on
+      every change. Position comes from frames the device has played.
+- [x] Step 4a: load, play, pause, seek, position and end of file for one file.
+      `player_load` only accepts files inside a library folder.
+- [ ] Step 4b: speed, volume, 2x boost with a limiter, the 5-band EQ (B5).
+- [ ] Step 4c: whole books (gapless chapters, resume, saving, progress; B4).
+- [ ] Step 4d: B7, B8, collections, reopening the device when it changes.
 
 **Exit criteria:** Full playback with seek, speed, volume, and working 5-band
 EQ on macOS; resume-from-position works across restarts.

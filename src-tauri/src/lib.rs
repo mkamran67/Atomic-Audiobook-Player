@@ -1,3 +1,4 @@
+mod audio;
 mod bookmarks;
 mod collections;
 mod commands;
@@ -9,8 +10,12 @@ mod paths;
 mod progress;
 mod scanner;
 mod settings;
+#[cfg(test)]
+mod testutil;
 
 use std::sync::Mutex;
+
+use tauri::Manager;
 
 fn open_database() -> error::Result<rusqlite::Connection> {
     let mut conn = db::open(&db::default_path()?)?;
@@ -37,6 +42,7 @@ pub fn run() {
         .manage(commands::Scan::default())
         .setup(move |app| {
             commands::allow_files(app.handle(), &allowed);
+            app.manage(commands::start_player(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -45,6 +51,10 @@ pub fn run() {
             commands::update_books,
             commands::start_scan,
             commands::cancel_scan,
+            commands::player_load,
+            commands::player_play,
+            commands::player_pause,
+            commands::player_seek,
             commands::remove_books_by_directory,
             commands::load_directories,
             commands::save_directories,

@@ -9,6 +9,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::audio::player::{Cmd, Event as PlayerEvent, Player};
 use crate::bookmarks::{self, Bookmark};
 use crate::collections::{self, Collection};
 use crate::error::{Error, Result};
@@ -199,4 +200,44 @@ pub fn save_collection(db: State<Db>, collection: Collection) -> Result<()> {
 #[tauri::command]
 pub fn delete_collection(db: State<Db>, id: String) -> Result<()> {
     collections::delete(&*db.lock()?, &id)
+}
+
+/// Starts the player thread; its events go to the UI as `player://…`.
+pub fn start_player(app: AppHandle) -> Player {
+    Player::spawn(move |ev| {
+        let sent = match ev {
+            PlayerEvent::State(s) => app.emit("player://state", s),
+            PlayerEvent::Ended => app.emit("player://ended", ()),
+            PlayerEvent::Error(message) => app.emit("player://error", json!({ "message": message })),
+        };
+        if let Err(e) = sent {
+            eprintln!("could not send a player event: {e}");
+        }
+    })
+}
+
+/// Plays only files inside the library's folders: the UI is not trusted with
+/// arbitrary paths.
+#[tauri::command]
+pub fn player_load(db: State<Db>, player: State<Player>, path: String, start: Option<f64>) -> Result<()> {
+    let roots = library::load_directories(&*db.lock()?)?;
+    if !roots.iter().any(|r| crate::paths::is_within(&path, r)) {
+        return Err(Error::Other(format!("{path} is not in a library folder")));
+    }
+    player.send(Cmd::Load { path: PathBuf::from(path), start: start.unwrap_or(0.0) })
+}
+
+#[tauri::command]
+pub fn player_play(player: State<Player>) -> Result<()> {
+    player.send(Cmd::Play)
+}
+
+#[tauri::command]
+pub fn player_pause(player: State<Player>) -> Result<()> {
+    player.send(Cmd::Pause)
+}
+
+#[tauri::command]
+pub fn player_seek(player: State<Player>, secs: f64) -> Result<()> {
+    player.send(Cmd::Seek(secs))
 }
