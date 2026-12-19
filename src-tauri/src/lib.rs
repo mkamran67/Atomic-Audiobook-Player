@@ -51,7 +51,9 @@ pub fn run() {
             commands::update_books,
             commands::start_scan,
             commands::cancel_scan,
-            commands::player_load,
+            commands::player_open_book,
+            commands::player_set_chapter,
+            commands::player_finish_book,
             commands::player_play,
             commands::player_pause,
             commands::player_seek,
@@ -63,9 +65,6 @@ pub fn run() {
             commands::get_settings,
             commands::set_setting,
             commands::set_liked,
-            commands::set_book_progress,
-            commands::get_playback_state,
-            commands::save_playback_state,
             commands::clear_playback_state,
             commands::list_bookmarks,
             commands::add_bookmark,
@@ -76,6 +75,14 @@ pub fn run() {
             commands::save_collection,
             commands::delete_collection,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building the Tauri application")
+        .run(|app, event| {
+            // Quitting keeps the listener's place.
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit)
+                && let Some(player) = app.try_state::<audio::player::Player>()
+            {
+                player.save_and_wait();
+            }
+        });
 }

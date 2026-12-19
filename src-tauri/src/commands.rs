@@ -15,7 +15,7 @@ use crate::bookmarks::{self, Bookmark};
 use crate::collections::{self, Collection};
 use crate::error::{Error, Result};
 use crate::library::{self, Book};
-use crate::progress::{self, Playback};
+use crate::progress;
 use crate::scanner::{self, Event};
 use crate::settings;
 
@@ -144,21 +144,6 @@ pub fn set_liked(db: State<Db>, id: String, liked: bool) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn set_book_progress(db: State<Db>, id: String, progress: f64, status: String) -> Result<()> {
-    progress::set_progress(&*db.lock()?, &id, progress, &status)
-}
-
-#[tauri::command]
-pub fn get_playback_state(db: State<Db>, book_id: String) -> Result<Option<Playback>> {
-    progress::get_playback(&*db.lock()?, &book_id)
-}
-
-#[tauri::command]
-pub fn save_playback_state(db: State<Db>, book_id: String, chapter_index: i64, position_secs: f64) -> Result<()> {
-    progress::save_playback(&*db.lock()?, &book_id, chapter_index, position_secs)
-}
-
-#[tauri::command]
 pub fn clear_playback_state(db: State<Db>, book_id: Option<String>) -> Result<()> {
     progress::clear_playback(&*db.lock()?, book_id.as_deref())
 }
@@ -208,6 +193,17 @@ pub fn start_player(app: AppHandle) -> Player {
     Player::spawn(move |ev| {
         let sent = match ev {
             PlayerEvent::State(s) => app.emit("player://state", s),
+            PlayerEvent::Save { book_id, chapter, position, progress, finished } => {
+                let db = app.state::<Db>();
+                let stored = db.lock().and_then(|c| progress::record(&c, &book_id, chapter, position, progress, finished));
+                match stored {
+                    Ok(status) => app.emit(
+                        "player://saved",
+                        json!({ "bookId": book_id, "progress": if finished { 100.0 } else { progress }, "status": status }),
+                    ),
+                    Err(e) => app.emit("player://error", json!({ "message": format!("could not save your place: {e}") })),
+                }
+            }
             PlayerEvent::Ended => app.emit("player://ended", ()),
             PlayerEvent::Error(message) => app.emit("player://error", json!({ "message": message })),
         };
@@ -217,15 +213,21 @@ pub fn start_player(app: AppHandle) -> Player {
     })
 }
 
-/// Plays only files inside the library's folders: the UI is not trusted with
-/// arbitrary paths.
+/// Opens a book where the listener left it (paused).
 #[tauri::command]
-pub fn player_load(db: State<Db>, player: State<Player>, path: String, start: Option<f64>) -> Result<()> {
-    let roots = library::load_directories(&*db.lock()?)?;
-    if !roots.iter().any(|r| crate::paths::is_within(&path, r)) {
-        return Err(Error::Other(format!("{path} is not in a library folder")));
-    }
-    player.send(Cmd::Load { path: PathBuf::from(path), start: start.unwrap_or(0.0) })
+pub fn player_open_book(db: State<Db>, player: State<Player>, book_id: String) -> Result<()> {
+    let book = progress::book_to_play(&*db.lock()?, &book_id)?;
+    player.send(Cmd::Open(book))
+}
+
+#[tauri::command]
+pub fn player_set_chapter(player: State<Player>, index: usize) -> Result<()> {
+    player.send(Cmd::Chapter(index))
+}
+
+#[tauri::command]
+pub fn player_finish_book(player: State<Player>) -> Result<()> {
+    player.send(Cmd::Finish)
 }
 
 #[tauri::command]

@@ -57,6 +57,11 @@ impl Pipeline {
         self.configure();
     }
 
+    /// The file format this pipeline was built for: (rate, channels).
+    pub fn input(&self) -> (u32, usize) {
+        (self.in_rate, self.in_ch)
+    }
+
     /// Output frames per input frame.
     fn ratio(&self) -> f64 {
         self.out_rate as f64 / self.in_rate as f64 / self.speed
@@ -104,12 +109,12 @@ impl Pipeline {
     }
 }
 
-/// Maps frames the device has played to a position in the file. Each chunk
-/// sent to the device leaves a mark: the output frame it starts at, the file
-/// time it starts at, and the file time one output frame stands for.
+/// Maps frames the device has played to a position in the book. Each chunk
+/// sent to the device leaves a mark: the output frame it starts at, its
+/// chapter, the chapter time it starts at, and the time one output frame stands for.
 #[derive(Default)]
 pub struct Clock {
-    marks: VecDeque<(u64, f64, f64)>,
+    marks: VecDeque<(u64, usize, f64, f64)>,
 }
 
 impl Clock {
@@ -117,17 +122,17 @@ impl Clock {
         self.marks.clear();
     }
 
-    pub fn mark(&mut self, at_frame: u64, secs: f64, per_frame: f64) {
-        self.marks.push_back((at_frame, secs, per_frame));
+    pub fn mark(&mut self, at_frame: u64, chapter: usize, secs: f64, per_frame: f64) {
+        self.marks.push_back((at_frame, chapter, secs, per_frame));
     }
 
-    /// Position after `played` output frames. Marks already passed are dropped.
-    pub fn position(&mut self, played: u64) -> Option<f64> {
+    /// (chapter, position) after `played` output frames. Marks already passed are dropped.
+    pub fn position(&mut self, played: u64) -> Option<(usize, f64)> {
         while self.marks.len() > 1 && self.marks[1].0 <= played {
             self.marks.pop_front();
         }
-        let &(at, secs, per) = self.marks.front()?;
-        Some(secs + played.saturating_sub(at) as f64 * per)
+        let &(at, chapter, secs, per) = self.marks.front()?;
+        Some((chapter, secs + played.saturating_sub(at) as f64 * per))
     }
 }
 
@@ -204,11 +209,13 @@ mod tests {
     fn clock_follows_marks() {
         let mut c = Clock::default();
         assert_eq!(c.position(0), None);
-        c.mark(0, 10.0, 0.001);
-        c.mark(1_000, 11.0, 0.002);
-        assert_eq!(c.position(500), Some(10.5));
-        assert_eq!(c.position(1_500), Some(12.0));
+        c.mark(0, 0, 10.0, 0.001);
+        c.mark(1_000, 0, 11.0, 0.002);
+        c.mark(2_000, 1, 0.0, 0.002);
+        assert_eq!(c.position(500), Some((0, 10.5)));
+        assert_eq!(c.position(1_500), Some((0, 12.0)));
         // A late mark doesn't move time backwards for frames before it.
-        assert_eq!(c.position(1_000), Some(11.0));
+        assert_eq!(c.position(1_000), Some((0, 11.0)));
+        assert_eq!(c.position(2_500), Some((1, 1.0)), "into the next chapter");
     }
 }

@@ -1,3 +1,5 @@
+export type BookStatus = 'not-started' | 'in-progress' | 'completed';
+
 import { AudioChapter } from './scanner';
 
 export interface LibraryBook {
@@ -7,7 +9,7 @@ export interface LibraryBook {
   genre: string;
   cover: string;
   rating: number;
-  status: 'not-started' | 'in-progress' | 'completed';
+  status: BookStatus;
   progress: number;
   year: number;
   duration: string;

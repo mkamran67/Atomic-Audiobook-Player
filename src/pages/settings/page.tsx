@@ -155,7 +155,6 @@ export default function SettingsPage() {
       description: 'All local playback data will be permanently removed. This cannot be undone.',
       confirmLabel: 'Clear History',
       onConfirm: () => {
-        localStorage.removeItem('audiobook_progress');
         api.clearPlaybackState(null).catch((e) => console.error('[settings] could not clear playback', e));
         setConfirmOpen(null);
         triggerToast('Listening history cleared');

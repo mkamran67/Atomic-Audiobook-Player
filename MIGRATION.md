@@ -219,7 +219,12 @@ native playback blocks progress.
       volume, boost and the limiter run in the device callback
       (`audio/effects.rs`), so they apply at once; the player keeps them
       across files and before a device opens, which fixes B5.
-- [ ] Step 4c: whole books (gapless chapters, resume, saving, progress; B4).
+- [x] Step 4c: whole books (gapless chapters, resume, saving, progress; B4).
+      `player_open_book` opens a book where it was left; the player moves
+      through the chapters itself (a missing file is skipped with an error)
+      and stores the place and progress, from time listened, every 5 s, on
+      pause, seek and chapter change, at the end and on quit. The three UI
+      progress hooks are gone.
 - [ ] Step 4d: B7, B8, collections, reopening the device when it changes.
 
 **Exit criteria:** Full playback with seek, speed, volume, and working 5-band

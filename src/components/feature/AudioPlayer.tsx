@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { BookProgressData, BookStatus } from '../../hooks/useBookProgress';
+import type { BookStatus } from '../../types/library';
 import { useBookmarks, Bookmark } from '../../hooks/useBookmarks';
 import { useAudioEngine } from '../../hooks/useAudioEngine';
-import { usePlaybackPosition } from '../../hooks/usePlaybackPosition';
 import { Track } from '../../store/playerSlice';
 import { useAppSelector } from '../../store';
 import { getAudioEngine } from '../../audio/AudioEngine';
@@ -14,10 +13,6 @@ interface AudioPlayerProps {
   onTrackChange: (track: Track) => void;
   isCollapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
-  bookProgress?: BookProgressData;
-  onChapterComplete?: () => void;
-  onPreviousChapter?: () => void;
-  onBookComplete?: () => void;
   onAddToQueue?: (track: Track) => void;
 }
 
@@ -97,10 +92,6 @@ export default function AudioPlayer({
   onTrackChange,
   isCollapsed,
   onCollapsedChange,
-  bookProgress,
-  onChapterComplete,
-  onPreviousChapter,
-  onBookComplete,
   onAddToQueue,
 }: AudioPlayerProps) {
   const libraryBooks = useAppSelector((state) => state.library.books);
@@ -160,45 +151,21 @@ export default function AudioPlayer({
 
   // ── Audio engine: chapter loading & position persistence ──────────────
   const currentBook = libraryBooks.find((b) => b.id === currentTrack?.id);
-  const currentChapterIndex = bookProgress?.currentChapter ?? 0;
-  const currentChapterData = currentBook?.chapters?.[currentChapterIndex];
+  // The Rust player plays the chapters in turn and stores the place itself.
+  const currentChapterIndex = engine.chapter;
+  const bookProgress = currentBook && {
+    currentChapter: currentChapterIndex,
+    totalChapters: Math.max(currentBook.chapters?.length ?? 0, 1),
+    progress: currentBook.progress,
+    status: currentBook.status,
+  };
 
-  const getEngineTime = useCallback(() => getAudioEngine().currentTime, []);
-  const { savePosition, loadPosition, clearPosition } = usePlaybackPosition(
-    currentTrack?.id ?? null,
-    currentChapterIndex,
-    getEngineTime,
-    isPlaying,
-  );
-
-  // Load chapter audio when track or chapter changes
+  // Open the book (where it was left) when the track changes. Each page has
+  // its own player, so a book already open is left playing as it is.
   useEffect(() => {
-    if (!currentChapterData?.filePath || !currentTrack) return;
-    // A slow reply for a track we've already left must not start it.
-    let cancelled = false;
-    const filePath = currentChapterData.filePath;
-    loadPosition(currentTrack.id).then((saved) => {
-      if (cancelled) return;
-      const startTime = saved?.chapterIndex === currentChapterIndex ? saved.positionSecs : 0;
-      engine.loadAndPlay(filePath, startTime);
-    });
-    return () => { cancelled = true; };
+    if (currentTrack && getAudioEngine().bookId !== currentTrack.id) engine.openAndPlay(currentTrack.id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrack?.id, currentChapterIndex, currentChapterData?.filePath]);
-
-  // Auto-advance to next chapter when current one ends
-  useEffect(() => {
-    engine.registerOnEnded(() => {
-      if (!currentBook || !bookProgress) return;
-      const nextIndex = currentChapterIndex + 1;
-      if (nextIndex < currentBook.chapters.length) {
-        onChapterComplete?.();
-      } else {
-        onBookComplete?.();
-      }
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentBook?.id, currentChapterIndex, bookProgress?.totalChapters]);
+  }, [currentTrack?.id]);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -345,15 +312,18 @@ export default function AudioPlayer({
     setEditingId(null);
   };
 
-  const handleMarkChapterDone = () => { if (bookProgress?.status !== 'completed') onChapterComplete?.(); };
+  const handleMarkChapterDone = () => {
+    if (!bookProgress || bookProgress.status === 'completed') return;
+    if (currentChapterIndex + 1 < bookProgress.totalChapters) engine.goToChapter(currentChapterIndex + 1);
+    else engine.finishBook();
+  };
   const handlePreviousChapter = () => {
-    if (bookProgress && bookProgress.currentChapter > 0) onPreviousChapter?.();
+    if (currentChapterIndex > 0) engine.goToChapter(currentChapterIndex - 1);
   };
 
   const handleMarkBookComplete = () => {
-    onBookComplete?.();
+    engine.finishBook();
     setShowCompleteConfirm(false);
-    if (currentTrack) clearPosition(currentTrack.id);
   };
 
   const handleCreateEqPreset = () => {

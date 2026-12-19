@@ -7,9 +7,6 @@ import CoverImage from '../../components/base/CoverImage';
 import ThemeToggle from '../../components/base/ThemeToggle';
 import NotificationsPanel from './components/NotificationsPanel';
 import type { Notification } from '../../types/notification';
-import { useBookProgress } from '../../hooks/useBookProgress';
-import { useProgressSync } from '../../hooks/useProgressSync';
-import { useAudioEngine } from '../../hooks/useAudioEngine';
 import { useSidebarCollapsed } from '../../hooks/useSidebarCollapsed';
 import { useAppSelector, useAppDispatch } from '../../store';
 import { setCurrentTrack, addToQueue, setPlayerCollapsed } from '../../store/playerSlice';
@@ -30,19 +27,6 @@ export default function HomePage() {
 
   const myBooks = books.slice(0, 8);
   const keepReading = books.filter((b) => b.status === 'in-progress');
-
-  const keepReadingForProgress = keepReading.map((b) => ({
-    id: b.id,
-    progress: b.progress,
-    currentChapter: 1,
-    totalChapters: 1,
-  }));
-
-  const { progressMap, markChapterComplete, markBookComplete, markPreviousChapter, getBookProgress } =
-    useBookProgress(keepReadingForProgress);
-
-  const { isPlaying } = useAudioEngine();
-  useProgressSync(progressMap, currentTrack?.id ?? null, isPlaying, dispatch);
 
   // Derive stats from library
   const uniqueAuthors = new Set(books.map((b) => b.author)).size;
@@ -150,7 +134,7 @@ export default function HomePage() {
                 <BookCard
                   key={book.id}
                   book={book}
-                  status={getBookProgress(book.id)?.status}
+                  status={book.status}
                   onClick={() => dispatch(setCurrentTrack({ id: book.id, title: book.title, author: book.author, cover: book.cover, duration: book.duration }))}
                 />
               ))}
@@ -180,9 +164,8 @@ export default function HomePage() {
             {keepReading.length > 0 ? (
               <div className="space-y-3">
                 {keepReading.map((book) => {
-                  const prog = progressMap[book.id];
-                  const isCompleted = prog?.status === 'completed';
-                  const isInProgress = prog?.status === 'in-progress';
+                  const isCompleted = book.status === 'completed';
+                  const isInProgress = book.status === 'in-progress';
                   return (
                     <div
                       key={book.id}
@@ -224,7 +207,7 @@ export default function HomePage() {
                                   ? 'bg-gradient-to-r from-emerald-400 to-emerald-500'
                                   : 'bg-gradient-to-r from-purple-400 to-purple-500 dark:from-purple-600 dark:to-purple-700'
                               }`}
-                              style={{ width: `${prog?.progress ?? book.progress}%` }}
+                              style={{ width: `${book.progress}%` }}
                             />
                           </div>
                         </div>
@@ -320,10 +303,6 @@ export default function HomePage() {
           onTrackChange={(track) => dispatch(setCurrentTrack(track))}
           isCollapsed={playerCollapsed}
           onCollapsedChange={(collapsed) => dispatch(setPlayerCollapsed(collapsed))}
-          bookProgress={progressMap[currentTrack.id]}
-          onChapterComplete={() => markChapterComplete(currentTrack.id)}
-          onPreviousChapter={() => markPreviousChapter(currentTrack.id)}
-          onBookComplete={() => markBookComplete(currentTrack.id)}
           onAddToQueue={handleAddToQueue}
         />
       )}

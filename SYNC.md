@@ -44,9 +44,9 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | LIB-5 | Views, filters, sort | Stubbed | Not started | Not started |
 | LIB-6 | Likes | Implemented | Not started | Not started |
 | LIB-7 | Bulk edit | Implemented | Not started | Not started |
-| PLAY-1 | Play, seek, skip, speed, volume | Stubbed | Not started | Not started |
+| PLAY-1 | Play, seek, skip, speed, volume | Implemented | Not started | Not started |
 | PLAY-2 | Keyboard shortcuts | Stubbed | Not started | Not started |
-| PLAY-3 | Auto-advance and progress | Stubbed | Not started | Not started |
+| PLAY-3 | Auto-advance and progress | Implemented | Not started | Not started |
 | PLAY-4 | Resume position | Implemented | Not started | Not started |
 | PLAY-5 | Sleep timer | Stubbed | Not started | Not started |
 | PLAY-6 | 5-band EQ | Implemented | Not started | Not started |
@@ -105,6 +105,13 @@ macOS notes:
   the limiter holding boost plus +12 dB under 0.98, the volume ramp, and a
   speed change mid-stream keeping pitch. The device test also checks that
   position moves at 2x. Not yet heard in the window.
+- Phase 4c (PLAY-1, PLAY-3, PLAY-4): the player owns the whole book.
+  `cargo test` runs the player thread against a stand-in device: two
+  chapters join sample for sample, a missing chapter is skipped, resume,
+  chapter moves, pause and the end store the right place and progress, and
+  only files inside library folders open. The app starts with the new quit
+  hook, but saving on quit and the chapter join on real books are not checked
+  in the window yet.
 
 ## Catch-up lists
 
@@ -130,6 +137,8 @@ Work through these on the machine itself, then record the result above.
 - [ ] Phase 4b: EQ and the limiter run in the cpal callback. Are callback
       buffers small and regular enough there that changes still apply at once
       and nothing underruns?
+- [ ] Phase 4c: does quitting (window close, Ctrl+Q, logout) reach
+      `RunEvent::ExitRequested`/`Exit`, so the place is saved?
 
 ### Windows
 
@@ -153,6 +162,8 @@ Work through these on the machine itself, then record the result above.
       `--ignored` device test.
 - [ ] Phase 4b: EQ and the limiter run in the cpal callback. Do WASAPI's
       callback buffer sizes keep changes immediate and free of underruns?
+- [ ] Phase 4c: does quitting (window close, Alt+F4, sign-out) reach
+      `RunEvent::ExitRequested`/`Exit`, so the place is saved?
 
 ## Switching to another OS
 

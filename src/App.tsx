@@ -7,7 +7,8 @@ import { FontSizeProvider } from "./contexts/FontSizeContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { useRootDirectories } from "./hooks/useRootDirectories";
 import { useScanLibrary } from "./hooks/useScanLibrary";
-import { useAppSelector } from "./store";
+import { useAppSelector, useAppDispatch } from "./store";
+import { updateBookProgress, updateBookStatus } from "./store/librarySlice";
 import RootDirectoryModal from "./components/feature/RootDirectoryModal";
 import { api } from "./api";
 import { log } from "./utils/logger";
@@ -36,6 +37,16 @@ function AppInner() {
 
   // This hook triggers library loading from disk on mount
   const { isScanning, progress, currentDir, startScan } = useScanLibrary();
+
+  // The player stores progress itself; keep the library in step.
+  const dispatch = useAppDispatch();
+  useEffect(
+    () => api.onPlayerSaved(({ bookId, progress, status }) => {
+      dispatch(updateBookProgress({ id: bookId, progress }));
+      dispatch(updateBookStatus({ id: bookId, status }));
+    }),
+    [dispatch],
+  );
 
   // Scan problems (unreadable folders, skipped WMA books) go to Settings → Logs.
   useEffect(

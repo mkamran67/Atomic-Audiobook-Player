@@ -1,4 +1,4 @@
-import { BookStatus } from '../../hooks/useBookProgress';
+import type { BookStatus } from '../../types/library';
 import CoverImage from '../base/CoverImage';
 
 interface BookCardProps {

@@ -10,7 +10,6 @@ import FolderView from './components/FolderView';
 import { useAppSelector, useAppDispatch } from '../../store';
 import { toggleLike } from '../../store/librarySlice';
 import { setCurrentTrack, addToQueue, setPlayerCollapsed } from '../../store/playerSlice';
-import { useBookProgress } from '../../hooks/useBookProgress';
 import { getPref, setPref } from '../../api/prefs';
 import type { LibraryBook } from '../../types/library';
 import { api } from '../../api';
@@ -63,12 +62,6 @@ export default function LibraryPage() {
     () => new Set(libraryBooks.filter((b) => b.liked).map((b) => b.id)),
     [libraryBooks]
   );
-
-  const currentBookForProgress = currentTrack
-    ? [{ id: currentTrack.id, progress: 0, currentChapter: 1, totalChapters: 1 }]
-    : [];
-  const { progressMap, markChapterComplete, markBookComplete, markPreviousChapter } =
-    useBookProgress(currentBookForProgress);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const [viewMode, setViewMode] = useState<ViewMode>(getInitialView);
@@ -361,10 +354,6 @@ export default function LibraryPage() {
           onTrackChange={(track) => dispatch(setCurrentTrack(track))}
           isCollapsed={playerCollapsed}
           onCollapsedChange={(collapsed) => dispatch(setPlayerCollapsed(collapsed))}
-          bookProgress={progressMap[currentTrack.id]}
-          onChapterComplete={() => markChapterComplete(currentTrack.id)}
-          onPreviousChapter={() => markPreviousChapter(currentTrack.id)}
-          onBookComplete={() => markBookComplete(currentTrack.id)}
           onAddToQueue={(track) => dispatch(addToQueue(track))}
         />
       )}

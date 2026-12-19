@@ -6,10 +6,13 @@ type TimeUpdateCallback = (currentTime: number) => void;
 type DurationChangeCallback = (duration: number) => void;
 type ErrorCallback = (error: string) => void;
 type BufferingCallback = (isBuffering: boolean) => void;
+type ChapterCallback = (chapter: number) => void;
 
 /** What the Rust player sends on `player://state`. */
 interface PlayerStatus {
-  path: string | null;
+  bookId: string | null;
+  /** The chapter being heard; position and duration are within it. */
+  chapter: number;
   playing: boolean;
   position: number;
   duration: number;
@@ -21,7 +24,7 @@ interface PlayerStatus {
  * callbacks the player UI already uses.
  */
 export class AudioEngine {
-  private status: PlayerStatus = { path: null, playing: false, position: 0, duration: 0 };
+  private status: PlayerStatus = { bookId: null, chapter: 0, playing: false, position: 0, duration: 0 };
   private _volume = 1.0;
   private _volumeBoost = false;
   private _rate = 1.0;
@@ -34,6 +37,7 @@ export class AudioEngine {
   private onPause: AudioEventCallback | null = null;
   private onError: ErrorCallback | null = null;
   private onBuffering: BufferingCallback | null = null;
+  private onChapter: ChapterCallback | null = null;
 
   constructor() {
     listen<PlayerStatus>('player://state', (e) => this.update(e.payload));
@@ -47,6 +51,7 @@ export class AudioEngine {
   private update(next: PlayerStatus): void {
     const prev = this.status;
     this.status = next;
+    if (next.chapter !== prev.chapter || next.bookId !== prev.bookId) this.onChapter?.(next.chapter);
     if (next.duration !== prev.duration) this.onDurationChange?.(next.duration);
     if (next.playing !== prev.playing) (next.playing ? this.onPlay : this.onPause)?.();
     this.onTimeUpdate?.(next.position);
@@ -63,16 +68,27 @@ export class AudioEngine {
 
   // ── Public API ─────────────────────────────────────────────────────────
 
-  /** Resolves once the player has the file, so a following `play()` isn't lost. */
-  async loadChapter(filePath: string, startTime?: number): Promise<void> {
-    // Shown at once; the player's next state confirms it.
-    this.status = { path: filePath, playing: false, position: startTime ?? 0, duration: 0 };
+  /**
+   * Opens a book where the listener left it; the player plays its chapters in
+   * turn and saves the place itself. Resolves once it is open, so a following
+   * `play()` isn't lost.
+   */
+  async openBook(bookId: string): Promise<void> {
     this.onBuffering?.(true);
     try {
-      await this.send('player_load', { path: filePath, start: startTime ?? 0 });
+      await this.send('player_open_book', { bookId });
     } finally {
       this.onBuffering?.(false);
     }
+  }
+
+  setChapter(index: number): void {
+    this.send('player_set_chapter', { index }).catch(() => {});
+  }
+
+  /** Marks the book done; Play then starts it again. */
+  finishBook(): void {
+    this.send('player_finish_book').catch(() => {});
   }
 
   async play(): Promise<void> {
@@ -136,7 +152,15 @@ export class AudioEngine {
   }
 
   get ready(): boolean {
-    return this.status.path !== null;
+    return this.status.bookId !== null;
+  }
+
+  get bookId(): string | null {
+    return this.status.bookId;
+  }
+
+  get chapter(): number {
+    return this.status.chapter;
   }
 
   get playbackRate(): number {
@@ -158,6 +182,7 @@ export class AudioEngine {
   on(event: 'ended' | 'play' | 'pause', cb: AudioEventCallback): void;
   on(event: 'error', cb: ErrorCallback): void;
   on(event: 'buffering', cb: BufferingCallback): void;
+  on(event: 'chapter', cb: ChapterCallback): void;
   on(event: string, cb: (...args: any[]) => void): void {
     switch (event) {
       case 'timeupdate': this.onTimeUpdate = cb as TimeUpdateCallback; break;
@@ -167,6 +192,7 @@ export class AudioEngine {
       case 'pause': this.onPause = cb as AudioEventCallback; break;
       case 'error': this.onError = cb as ErrorCallback; break;
       case 'buffering': this.onBuffering = cb as BufferingCallback; break;
+      case 'chapter': this.onChapter = cb as ChapterCallback; break;
     }
   }
 
@@ -179,6 +205,7 @@ export class AudioEngine {
       case 'pause': this.onPause = null; break;
       case 'error': this.onError = null; break;
       case 'buffering': this.onBuffering = null; break;
+      case 'chapter': this.onChapter = null; break;
     }
   }
 }

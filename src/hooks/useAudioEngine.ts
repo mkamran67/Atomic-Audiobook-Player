@@ -6,11 +6,13 @@ import { getAudioEngine } from '../audio/AudioEngine';
 export function useAudioEngine() {
   const engine = getAudioEngine();
 
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  // Start from the engine's state: a page's player may mount mid-book.
+  const [isPlaying, setIsPlaying] = useState(!engine.paused);
+  const [currentTime, setCurrentTime] = useState(engine.currentTime);
+  const [duration, setDuration] = useState(engine.duration);
   const [error, setError] = useState<string | null>(null);
   const [isBuffering, setIsBuffering] = useState(false);
+  const [chapter, setChapter] = useState(engine.chapter);
 
   const lastTimeRef = useRef(0);
   const onEndedRef = useRef<(() => void) | null>(null);
@@ -44,6 +46,7 @@ export function useAudioEngine() {
     });
 
     engine.on('buffering', (buffering: boolean) => setIsBuffering(buffering));
+    engine.on('chapter', (ch: number) => setChapter(ch));
 
     return () => {
       engine.off('timeupdate');
@@ -53,6 +56,7 @@ export function useAudioEngine() {
       engine.off('ended');
       engine.off('error');
       engine.off('buffering');
+      engine.off('chapter');
     };
   }, [engine]);
 
@@ -74,10 +78,10 @@ export function useAudioEngine() {
 
   // ── Actions ────────────────────────────────────────────────────────────
 
-  const loadAndPlay = useCallback(async (filePath: string, startTime?: number) => {
+  const openAndPlay = useCallback(async (bookId: string) => {
     setError(null);
     try {
-      await engine.loadChapter(filePath, startTime);
+      await engine.openBook(bookId);
       await engine.play();
     } catch {
       // the error event already reported it
@@ -133,6 +137,9 @@ export function useAudioEngine() {
     engine.setEqBands(bands);
   }, [engine]);
 
+  const goToChapter = useCallback((index: number) => engine.setChapter(index), [engine]);
+  const finishBook = useCallback(() => engine.finishBook(), [engine]);
+
   const registerOnEnded = useCallback((cb: () => void) => {
     onEndedRef.current = cb;
   }, []);
@@ -145,8 +152,11 @@ export function useAudioEngine() {
     currentTime,
     duration,
     error,
+    chapter,
 
-    loadAndPlay,
+    openAndPlay,
+    goToChapter,
+    finishBook,
     play,
     pause,
     togglePlayPause,

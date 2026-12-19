@@ -8,7 +8,6 @@ type Unsubscribe = () => void;
 
 export type BookEdits = Partial<Pick<LibraryBook, 'author' | 'genre' | 'year' | 'narrator'>>;
 
-export interface PlaybackState { chapterIndex: number; positionSecs: number }
 
 /** Everything the UI asks of the Rust backend. Replaces Electron's `window.electronAPI`. */
 export interface BackendApi {
@@ -21,6 +20,8 @@ export interface BackendApi {
   onBookFound: (cb: (book: LibraryBook) => void) => Unsubscribe;
   onScanComplete: (cb: (data: { totalBooks: number }) => void) => Unsubscribe;
   onScanError: (cb: (data: { message: string; path?: string }) => void) => Unsubscribe;
+  /** The player stored where the listener is in a book. */
+  onPlayerSaved: (cb: (data: { bookId: string; progress: number; status: LibraryBook['status'] }) => void) => Unsubscribe;
 
   // Library persistence
   loadLibrary: () => Promise<LibraryBook[]>;
@@ -34,9 +35,6 @@ export interface BackendApi {
 
   // Per-book listening state
   setLiked: (id: string, liked: boolean) => Promise<void>;
-  setBookProgress: (id: string, progress: number, status: LibraryBook['status']) => Promise<void>;
-  getPlaybackState: (bookId: string) => Promise<PlaybackState | null>;
-  savePlaybackState: (bookId: string, chapterIndex: number, positionSecs: number) => Promise<void>;
   /** `null` clears every book. */
   clearPlaybackState: (bookId: string | null) => Promise<void>;
 
@@ -74,6 +72,7 @@ export const api: BackendApi = {
   onBookFound: (cb) => on<LibraryBook>('scan://book-found', (b) => cb(forUi(b))),
   onScanComplete: (cb) => on('scan://complete', cb),
   onScanError: (cb) => on('scan://error', cb),
+  onPlayerSaved: (cb) => on('player://saved', cb),
 
   loadLibrary: () => invoke<LibraryBook[]>('load_library').then((books) => books.map(forUi)),
   removeBooksByDirectory: (directory) =>
@@ -84,11 +83,6 @@ export const api: BackendApi = {
   saveDirectories: (dirs) => invoke<void>('save_directories', { dirs }),
 
   setLiked: (id, liked) => invoke<void>('set_liked', { id, liked }),
-  setBookProgress: (id, progress, status) =>
-    invoke<void>('set_book_progress', { id, progress, status }),
-  getPlaybackState: (bookId) => invoke<PlaybackState | null>('get_playback_state', { bookId }),
-  savePlaybackState: (bookId, chapterIndex, positionSecs) =>
-    invoke<void>('save_playback_state', { bookId, chapterIndex, positionSecs }),
   clearPlaybackState: (bookId) => invoke<void>('clear_playback_state', { bookId }),
 
   listBookmarks: () => invoke<Bookmark[]>('list_bookmarks'),

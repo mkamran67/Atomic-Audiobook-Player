@@ -72,6 +72,41 @@ pub fn clear_playback(conn: &Connection, book_id: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// Stores what the player reports. A finished book forgets its resume point,
+/// so it starts from the beginning next time.
+pub fn record(conn: &Connection, book_id: &str, chapter: usize, position: f64, progress: f64, finished: bool) -> Result<&'static str> {
+    if finished {
+        clear_playback(conn, Some(book_id))?;
+        set_progress(conn, book_id, 100.0, "completed")?;
+        Ok("completed")
+    } else {
+        save_playback(conn, book_id, chapter as i64, position)?;
+        set_progress(conn, book_id, progress, "in-progress")?;
+        Ok("in-progress")
+    }
+}
+
+/// What the player needs to open a book where the listener left it. Only
+/// files inside the library's folders are played: the UI is not trusted with paths.
+pub fn book_to_play(conn: &Connection, id: &str) -> Result<crate::audio::player::Book> {
+    let book = crate::library::load_book(conn, id)?.ok_or_else(|| Error::Other(format!("no book with id {id}")))?;
+    let roots = crate::library::load_directories(conn)?;
+    let mut chapters = Vec::with_capacity(book.chapters.len());
+    for c in &book.chapters {
+        if !roots.iter().any(|r| crate::paths::is_within(&c.file_path, r)) {
+            return Err(Error::Other(format!("{} is not in a library folder", c.file_path)));
+        }
+        chapters.push((c.file_path.clone().into(), c.duration_ms / 1000.0));
+    }
+    let (chapter, position) = match get_playback(conn, id)? {
+        Some(p) if book.status != "completed" && (p.chapter_index as usize) < chapters.len() && p.chapter_index >= 0 => {
+            (p.chapter_index as usize, p.position_secs)
+        }
+        _ => (0, 0.0),
+    };
+    Ok(crate::audio::player::Book { id: book.id, chapters, chapter, position })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +152,44 @@ mod tests {
         assert!(get_playback(&c, "b").unwrap().is_some());
         clear_playback(&c, None).unwrap();
         assert_eq!(get_playback(&c, "b").unwrap(), None);
+    }
+
+    #[test]
+    fn record_saves_the_place_or_finishes_the_book() {
+        let c = with_books();
+        assert_eq!(record(&c, "a", 2, 30.0, 40.0, false).unwrap(), "in-progress");
+        assert_eq!(get_playback(&c, "a").unwrap(), Some(Playback { chapter_index: 2, position_secs: 30.0 }));
+        assert_eq!(load_books(&c).unwrap()[0].progress, 40.0);
+
+        assert_eq!(record(&c, "a", 2, 31.0, 99.0, true).unwrap(), "completed");
+        assert_eq!(get_playback(&c, "a").unwrap(), None);
+        let a = &load_books(&c).unwrap()[0];
+        assert_eq!((a.progress, a.status.as_str()), (100.0, "completed"));
+    }
+
+    #[test]
+    fn a_book_opens_where_it_was_left() {
+        let mut c = with_books();
+        crate::library::save_directories(&mut c, &["/A".into()]).unwrap();
+        let b = book_to_play(&c, "a").unwrap();
+        assert_eq!((b.chapter, b.position), (0, 0.0), "never played: the start");
+        assert_eq!(b.chapters, [("/A/01.mp3".into(), 3_600.0)]);
+
+        save_playback(&c, "a", 0, 75.0).unwrap();
+        assert_eq!(book_to_play(&c, "a").unwrap().position, 75.0);
+        // A chapter that no longer exists, or a finished book, starts over.
+        save_playback(&c, "a", 5, 75.0).unwrap();
+        assert_eq!(book_to_play(&c, "a").unwrap().chapter, 0);
+        save_playback(&c, "a", 0, 75.0).unwrap();
+        set_progress(&c, "a", 100.0, "completed").unwrap();
+        assert_eq!(book_to_play(&c, "a").unwrap().position, 0.0);
+    }
+
+    #[test]
+    fn files_outside_the_library_folders_are_refused() {
+        let mut c = with_books();
+        crate::library::save_directories(&mut c, &["/A".into()]).unwrap();
+        assert!(book_to_play(&c, "b").is_err(), "/B is not a library folder");
+        assert!(book_to_play(&c, "nope").is_err());
     }
 }
