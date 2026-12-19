@@ -131,8 +131,10 @@ SQLite database, exposed via Tauri commands.
       **Decided 2026-12-18:** Electron's `localStorage` (bookmarks, progress,
       settings) is not imported. The Tauri webview can't read it, `reference/`
       is frozen, and the Bookmarks page never showed saved bookmarks (B6).
-- [ ] Tauri commands: `get_books`, `upsert_book`, `update_progress`,
-      `toggle_like`, `get/set_setting`, `add/remove_root_directory`, etc.
+- [ ] Tauri commands: library and folders done; `get_settings` and
+      `set_setting` done (`src-tauri/src/settings.rs`, read through
+      `src/api/prefs.ts`); likes, progress, playback state, bookmarks and
+      collections to come.
 - [ ] Frontend: write a thin root-level `src/api/` TS module wrapping
       `@tauri-apps/api/core.invoke`, then swap the `window.electronAPI.*` call
       sites (see `reference/src/preload.ts` for the full surface) and

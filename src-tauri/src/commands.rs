@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::error::{Error, Result};
 use crate::library::{self, Book};
+use crate::settings;
 
 pub struct Db(pub Mutex<Connection>);
 
@@ -54,4 +55,14 @@ pub fn load_directories(db: State<Db>) -> Result<Vec<String>> {
 #[tauri::command]
 pub fn save_directories(db: State<Db>, dirs: Vec<String>) -> Result<()> {
     library::save_directories(&mut *db.lock()?, &dirs)
+}
+
+#[tauri::command]
+pub fn get_settings(db: State<Db>) -> Result<std::collections::HashMap<String, serde_json::Value>> {
+    settings::load_all(&*db.lock()?)
+}
+
+#[tauri::command]
+pub fn set_setting(db: State<Db>, key: String, value: serde_json::Value) -> Result<()> {
+    settings::set(&*db.lock()?, &key, &value)
 }

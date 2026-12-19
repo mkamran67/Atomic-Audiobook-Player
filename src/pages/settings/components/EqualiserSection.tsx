@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Toggle, Row, Card, SectionLabel } from './SettingsUI';
+import { getPref, setPref } from '../../../api/prefs';
 
 type EQBands = [number, number, number, number, number];
 
@@ -27,26 +28,23 @@ const BANDS = [
   { freq: '16 kHz',  label: 'Brilliance' },
 ];
 
-const EQ_STORAGE_KEY  = 'readit-eq-presets';
-const EQ_ACTIVE_KEY   = 'readit-eq-active';
-const EQ_BANDS_KEY    = 'readit-eq-bands';
-
 function loadCustomPresets(): EQPreset[] {
-  try {
-    const raw = localStorage.getItem(EQ_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
+  const saved = getPref('eq.presets');
+  return Array.isArray(saved) ? (saved as EQPreset[]) : [];
 }
 
 function persistCustomPresets(presets: EQPreset[]): void {
-  localStorage.setItem(EQ_STORAGE_KEY, JSON.stringify(presets));
+  setPref('eq.presets', presets);
 }
 
 function loadBands(): EQBands {
-  try {
-    const raw = localStorage.getItem(EQ_BANDS_KEY);
-    return raw ? JSON.parse(raw) : [0, 0, 0, 0, 0];
-  } catch { return [0, 0, 0, 0, 0]; }
+  const saved = getPref('eq.bands');
+  return Array.isArray(saved) && saved.length === 5 ? (saved as EQBands) : [0, 0, 0, 0, 0];
+}
+
+function saveBands(bands: EQBands): void {
+  setPref('eq.bands', bands);
+  window.dispatchEvent(new CustomEvent('eq-bands-changed'));
 }
 
 // ─── Vertical slider band ─────────────────────────────────────────────────────
@@ -127,7 +125,7 @@ export default function EqualiserSection({
 }) {
   const [customPresets, setCustomPresets] = useState<EQPreset[]>(loadCustomPresets);
   const [activePresetId, setActivePresetId] = useState<string>(
-    () => localStorage.getItem(EQ_ACTIVE_KEY) ?? 'flat',
+    () => getPref('eq.active') ?? 'flat',
   );
   const [bands, setBands] = useState<EQBands>(loadBands);
   const [showSaveInput, setShowSaveInput] = useState(false);
@@ -140,17 +138,15 @@ export default function EqualiserSection({
     const b = [...preset.bands] as EQBands;
     setActivePresetId(preset.id);
     setBands(b);
-    localStorage.setItem(EQ_ACTIVE_KEY, preset.id);
-    localStorage.setItem(EQ_BANDS_KEY, JSON.stringify(b));
-    window.dispatchEvent(new CustomEvent('eq-bands-changed'));
+    setPref('eq.active', preset.id);
+    saveBands(b);
   };
 
   const handleBandChange = (index: number, value: number) => {
     const next = [...bands] as EQBands;
     next[index] = value;
     setBands(next);
-    localStorage.setItem(EQ_BANDS_KEY, JSON.stringify(next));
-    window.dispatchEvent(new CustomEvent('eq-bands-changed'));
+    saveBands(next);
     const active = allPresets.find((p) => p.id === activePresetId);
     if (active && JSON.stringify(active.bands) !== JSON.stringify(next)) {
       setActivePresetId('custom-unsaved');
@@ -173,7 +169,7 @@ export default function EqualiserSection({
     setCustomPresets(updated);
     persistCustomPresets(updated);
     setActivePresetId(newPreset.id);
-    localStorage.setItem(EQ_ACTIVE_KEY, newPreset.id);
+    setPref('eq.active', newPreset.id);
     setSaveName('');
     setSaveError('');
     setShowSaveInput(false);

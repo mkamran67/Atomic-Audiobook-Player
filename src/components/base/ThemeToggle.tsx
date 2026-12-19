@@ -1,21 +1,6 @@
-import { useState, useEffect } from 'react';
-
-type ThemeMode = 'light' | 'dark' | 'system';
-
-function applyTheme(mode: ThemeMode) {
-  if (mode === 'dark') {
-    document.documentElement.classList.add('dark');
-  } else if (mode === 'light') {
-    document.documentElement.classList.remove('dark');
-  } else {
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (prefersDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }
-}
+import { useState } from 'react';
+import { getPref, setPref } from '../../api/prefs';
+import { applyTheme, type ThemeMode } from '../../utils/theme';
 
 const options: { value: ThemeMode; icon: string; label: string }[] = [
   { value: 'light',  icon: 'ri-sun-line',      label: 'Light'  },
@@ -24,17 +9,12 @@ const options: { value: ThemeMode; icon: string; label: string }[] = [
 ];
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<ThemeMode>('system');
-
-  useEffect(() => {
-    const saved = (localStorage.getItem('themeMode') as ThemeMode) || 'system';
-    setMode(saved);
-    applyTheme(saved);
-  }, []);
+  // main.tsx applies the saved theme at startup
+  const [mode, setMode] = useState<ThemeMode>(() => getPref('theme') ?? 'system');
 
   const handleSelect = (value: ThemeMode) => {
     setMode(value);
-    localStorage.setItem('themeMode', value);
+    setPref('theme', value);
     applyTheme(value);
   };
 

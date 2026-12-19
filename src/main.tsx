@@ -11,6 +11,13 @@ import 'remixicon/fonts/remixicon.css'
 import './index.css'
 import App from './App'
 import { store } from './store'
+import { loadPrefs, getPref } from './api/prefs'
+import { applyTheme } from './utils/theme'
+
+// Settings come from the backend before the first render, so the theme and
+// font size don't flash and every component can read them synchronously.
+await loadPrefs()
+applyTheme(getPref('theme') ?? 'system')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

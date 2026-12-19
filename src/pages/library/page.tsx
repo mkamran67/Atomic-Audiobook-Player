@@ -11,6 +11,7 @@ import { useAppSelector, useAppDispatch } from '../../store';
 import { toggleLike } from '../../store/librarySlice';
 import { setCurrentTrack, addToQueue, setPlayerCollapsed } from '../../store/playerSlice';
 import { useBookProgress } from '../../hooks/useBookProgress';
+import { getPref, setPref } from '../../api/prefs';
 import type { LibraryBook } from '../../types/library';
 
 type ViewMode = 'grid' | 'list' | 'folder';
@@ -48,7 +49,7 @@ export default function LibraryPage() {
     const v = params.get('view') as ViewMode | null;
     const valid: ViewMode[] = ['grid', 'list', 'folder'];
     if (v && valid.includes(v)) return v;
-    const saved = localStorage.getItem('library_view_mode') as ViewMode | null;
+    const saved = getPref('libraryViewMode') ?? null;
     return saved && valid.includes(saved) ? saved : 'grid';
   };
 
@@ -151,7 +152,7 @@ export default function LibraryPage() {
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
-    localStorage.setItem('library_view_mode', mode);
+    setPref('libraryViewMode', mode);
   };
 
   const handleSort = (col: string) => {

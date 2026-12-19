@@ -27,9 +27,11 @@ as the work. Work stays on `master`.
 - [x] Commands for the library and folders; native folder picker
 - [x] Fix B2 (folder removal compares whole folders, in Rust and the UI)
 - [ ] Check in the window: add and remove folders, restart, folders survive
-- [ ] Commands for likes, settings, bookmarks, collections, playback state
-- [ ] Move `localStorage` data to SQLite
-- [ ] Fix B3 (likes), B6 (Bookmarks page), DATA-3 (collections)
+- [x] Settings in SQLite: preferences, theme, font size, sidebar, library view, EQ bands and presets
+- [ ] Check in the window: change each setting, restart, it survives
+- [ ] Commands for likes, progress and playback state (B3, PLAY-4)
+- [ ] Commands for bookmarks (B6) and collections (DATA-3)
+- [ ] Logs stay in `localStorage` until Phase 5 moves them to `tracing`
 
 ## Phase 3: Scanner (macOS)
 

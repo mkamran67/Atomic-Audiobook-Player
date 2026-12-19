@@ -55,7 +55,7 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | DATA-1 | Bookmarks in the player | Stubbed | Not started | Not started |
 | DATA-2 | Bookmarks page | Stubbed | Not started | Not started |
 | DATA-3 | Collections | Stubbed | Not started | Not started |
-| DATA-4 | Preferences | Stubbed | Not started | Not started |
+| DATA-4 | Preferences | Implemented | Not started | Not started |
 | DATA-5 | Log viewer | Stubbed | Not started | Not started |
 | PKG-1 | Installable package | Not started | Not started | Not started |
 
@@ -70,6 +70,12 @@ macOS notes:
   (`cd src-tauri && cargo test`) cover the schema, the B2 folder match and the
   Electron import. The import was tested only with fixture files: this Mac has
   no Electron data folder.
+- Settings (UI-2, DATA-4, EQ bands and presets for PLAY-6) are in the
+  `settings` table, one JSON value per key; `src/api/prefs.ts` loads them all
+  before the first render. The theme is now applied at startup, not only when
+  Home or Settings shows `ThemeToggle`. Values saved by the Electron app or the
+  Phase 1 build in `localStorage` are not carried over. Not yet checked in the
+  window. DATA-4 preferences are saved but still not read outside Settings.
 - UI-3: the scan overlay now hides whenever no scan is running. It used to stay
   up for good if a scan ended at once (the Phase 3 stub) or never started.
 

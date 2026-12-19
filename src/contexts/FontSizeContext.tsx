@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { getPref, setPref } from '../api/prefs';
 
 export type FontSize = 'sm' | 'md' | 'lg';
-
-const STORAGE_KEY = 'atomic_font_size';
 
 const SIZE_PX: Record<FontSize, string> = {
   sm: '14px',
@@ -21,7 +20,7 @@ const FontSizeContext = createContext<FontSizeCtx>({
 });
 
 function readStored(): FontSize {
-  const v = localStorage.getItem(STORAGE_KEY);
+  const v = getPref('fontSize');
   if (v === 'sm' || v === 'md' || v === 'lg') return v;
   return 'md';
 }
@@ -39,7 +38,7 @@ export function FontSizeProvider({ children }: { children: ReactNode }) {
 
   function setFontSize(s: FontSize) {
     setFontSizeState(s);
-    localStorage.setItem(STORAGE_KEY, s);
+    setPref('fontSize', s);
     applySize(s);
   }
 

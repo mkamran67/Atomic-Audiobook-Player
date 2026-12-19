@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { getPref, setPref } from '../api/prefs';
 
 export interface Settings {
   // Appearance
@@ -46,26 +47,13 @@ const DEFAULTS: Settings = {
   bookmarkReminders: true,
 };
 
-const STORAGE_KEY = 'atomic_settings';
-
 function loadSettings(): Settings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return { ...DEFAULTS, ...JSON.parse(raw) };
-    }
-  } catch {
-    // ignore corrupt data
-  }
-  return { ...DEFAULTS };
+  const saved = getPref('settings');
+  return { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
 }
 
 function saveSettings(settings: Settings): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // ignore storage errors
-  }
+  setPref('settings', { ...settings });
 }
 
 interface SettingsContextValue {

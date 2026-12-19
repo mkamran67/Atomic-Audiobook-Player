@@ -4,6 +4,7 @@ mod error;
 mod import;
 mod library;
 mod paths;
+mod settings;
 
 use std::sync::Mutex;
 
@@ -32,6 +33,8 @@ pub fn run() {
             commands::remove_books_by_directory,
             commands::load_directories,
             commands::save_directories,
+            commands::get_settings,
+            commands::set_setting,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { getPref } from '../api/prefs';
 import { getAudioEngine } from '../audio/AudioEngine';
 
-const EQ_BANDS_KEY = 'readit-eq-bands';
 
 export function useAudioEngine() {
   const engine = getAudioEngine();
@@ -56,18 +56,11 @@ export function useAudioEngine() {
     };
   }, [engine]);
 
-  // Sync EQ bands from localStorage
+  // Apply the saved EQ bands (Settings fires eq-bands-changed when they change)
   const applyStoredEqBands = useCallback(() => {
-    try {
-      const raw = localStorage.getItem(EQ_BANDS_KEY);
-      if (raw) {
-        const bands = JSON.parse(raw) as number[];
-        if (Array.isArray(bands) && bands.length === 5) {
-          engine.setEqBands(bands);
-        }
-      }
-    } catch {
-      // ignore
+    const bands = getPref('eq.bands');
+    if (Array.isArray(bands) && bands.length === 5) {
+      engine.setEqBands(bands);
     }
   }, [engine]);
 
