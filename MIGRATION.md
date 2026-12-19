@@ -107,11 +107,13 @@ repeat this check in their own phases.
 **Goal:** Replace all `localStorage` + JSON-file persistence with a Rust-owned
 SQLite database, exposed via Tauri commands.
 
-- [ ] Crates: `rusqlite` (with `bundled`), `serde`, `serde_json`, `dirs`,
-      `thiserror`, `tokio`.
-- [ ] DB location: `dirs::data_dir()/atomic-audiobook-player/library.db`
+- [x] Crates: `rusqlite` (with `bundled`), `serde`, `serde_json`, `dirs`,
+      `thiserror`, `tauri-plugin-dialog`. `tokio` waits for the scanner (Phase 3).
+      The dialog plugin needs Rust 1.94, so `rust-version` is now 1.94.
+- [x] DB location: `dirs::data_dir()/atomic-audiobook-player/library.db`
       (`~/Library/Application Support` on macOS).
-- [ ] Schema v1 tables:
+- [x] Schema v1 tables (`src-tauri/src/db.rs`; migrations are append-only and
+      a database newer than the app is refused):
   - `books` (from `LibraryBook`: id, title, author, narrator, cover path,
     directory, duration, progress, status, liked, timestamps)
   - `chapters` (per-file durations — currently recomputed every scan; cache them)
@@ -121,12 +123,14 @@ SQLite database, exposed via Tauri commands.
   - `settings` (key/value, replaces `atomic_settings`, `atomic_font_size`,
     `readit-eq-bands`, `library_view_mode`, sidebar state)
   - `playback_state` (replaces `audiobook_playback_position`, `audiobook_progress`)
-  - `logs` (optional; or keep a rolling log file via `tracing` + `tracing-appender`)
-- [ ] Migration command: one-time import that reads existing `library.json`,
-      `root_directories.json`, and (via a JS-side export) `localStorage` keys,
-      then writes them into SQLite. **Open question:** Tauri's webview can't
-      read Electron's `localStorage`, and `reference/` is frozen, so decide how
-      to export bookmarks and progress, or whether that data is worth keeping.
+  - `logs`: left out; Phase 5 uses a log file via `tracing` instead
+- [x] One-time import of `library.json` and `root_directories.json` from
+      Electron's `userData` folder (`src-tauri/src/import.rs`). It runs only
+      into an empty database, never changes the old files, and retries on the
+      next launch if a file can't be read.
+      **Decided 2026-12-18:** Electron's `localStorage` (bookmarks, progress,
+      settings) is not imported. The Tauri webview can't read it, `reference/`
+      is frozen, and the Bookmarks page never showed saved bookmarks (B6).
 - [ ] Tauri commands: `get_books`, `upsert_book`, `update_progress`,
       `toggle_like`, `get/set_setting`, `add/remove_root_directory`, etc.
 - [ ] Frontend: write a thin root-level `src/api/` TS module wrapping

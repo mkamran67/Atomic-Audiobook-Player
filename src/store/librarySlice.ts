@@ -42,9 +42,6 @@ const librarySlice = createSlice({
         book.progress = action.payload.progress;
       }
     },
-    removeBooksByDirectory(state, action: PayloadAction<string>) {
-      state.books = state.books.filter(b => !b.folderPath.startsWith(action.payload));
-    },
     updateBookStatus(state, action: PayloadAction<{ id: string; status: LibraryBook['status'] }>) {
       const book = state.books.find((b) => b.id === action.payload.id);
       if (book) {
@@ -63,5 +60,5 @@ const librarySlice = createSlice({
   },
 });
 
-export const { setBooks, setLibraryLoaded, addBook, removeBooksByDirectory, toggleLike, updateBookProgress, updateBookStatus, bulkUpdateBooks } = librarySlice.actions;
+export const { setBooks, setLibraryLoaded, addBook, toggleLike, updateBookProgress, updateBookStatus, bulkUpdateBooks } = librarySlice.actions;
 export default librarySlice.reducer;

@@ -40,7 +40,7 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | LIB-1 | Scan folders, tags, durations | Stubbed | Not started | Not started |
 | LIB-2 | Covers | Stubbed | Not started | Not started |
 | LIB-3 | Scan progress and cancel | Stubbed | Not started | Not started |
-| LIB-4 | Add or remove folders | Stubbed | Not started | Not started |
+| LIB-4 | Add or remove folders | Implemented | Not started | Not started |
 | LIB-5 | Views, filters, sort | Stubbed | Not started | Not started |
 | LIB-6 | Likes | Stubbed | Not started | Not started |
 | LIB-7 | Bulk edit | Stubbed | Not started | Not started |
@@ -63,8 +63,15 @@ macOS notes:
 
 - UI-1 and the theme switch were checked in the Tauri window (`npm run tauri dev`)
   on an empty library. Font size and collapsed sidebar are ported but not checked.
-- Stubbed rows have their Electron screens, but `src/api/` returns nothing and
-  saves nothing. Audio still points at Electron's `audiobook-file://`.
+- Stubbed rows have their Electron screens, but no backend yet. Audio still
+  points at Electron's `audiobook-file://`.
+- Phase 2: the library and folder list live in SQLite at
+  `~/Library/Application Support/atomic-audiobook-player/library.db`. Rust tests
+  (`cd src-tauri && cargo test`) cover the schema, the B2 folder match and the
+  Electron import. The import was tested only with fixture files: this Mac has
+  no Electron data folder.
+- UI-3: the scan overlay now hides whenever no scan is running. It used to stay
+  up for good if a scan ended at once (the Phase 3 stub) or never started.
 
 ## Catch-up lists
 
@@ -76,6 +83,12 @@ Work through these on the machine itself, then record the result above.
 - [ ] Phase 1 check: `npm install`, `npm run build`, `cargo check`, then
       `npm run tauri dev`. Does the window open and every route render?
 - [ ] Do the theme switch, styled scrollbars, fonts and icons look right?
+- [ ] Where does `dirs::data_dir()` put `library.db`, and does `cargo test` pass?
+- [ ] Where did the Electron app keep `library.json`? The import looks in
+      `dirs::config_dir()` under `Atomic Audiobook Player` and
+      `atomic-audiobook-player`; check that matches.
+- [ ] Does the folder picker open, and are paths with spaces or non-ASCII
+      characters stored correctly?
 
 ### Windows
 
@@ -83,6 +96,13 @@ Work through these on the machine itself, then record the result above.
 - [ ] Phase 1 check: `npm install`, `npm run build`, `cargo check`, then
       `npm run tauri dev`. Does the window open and every route render?
 - [ ] Do the theme switch, styled scrollbars, fonts and icons look right?
+- [ ] Where does `dirs::data_dir()` put `library.db`, and does `cargo test` pass?
+      The B2 path tests use `/` paths; do they need Windows cases?
+- [ ] Where did the Electron app keep `library.json`? The import looks in
+      `dirs::config_dir()` under `Atomic Audiobook Player` and
+      `atomic-audiobook-player`; check that matches.
+- [ ] Does the folder picker open, and are drive letters and UNC paths compared
+      correctly when a folder is removed?
 
 ## Switching to another OS
 

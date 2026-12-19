@@ -22,10 +22,14 @@ as the work. Work stays on `master`.
 
 ## Phase 2: Persistence (macOS)
 
-- [ ] Decide whether existing Electron bookmarks and progress must be imported
-- [ ] SQLite schema and Rust commands; folder picker
+- [x] Decide what Electron data to import: `library.json` and `root_directories.json` only
+- [x] SQLite schema v1, migrations and the one-time Electron import (`cargo test`)
+- [x] Commands for the library and folders; native folder picker
+- [x] Fix B2 (folder removal compares whole folders, in Rust and the UI)
+- [ ] Check in the window: add and remove folders, restart, folders survive
+- [ ] Commands for likes, settings, bookmarks, collections, playback state
 - [ ] Move `localStorage` data to SQLite
-- [ ] Fix B2 (folder removal), B3 (likes), B6 (Bookmarks page), DATA-3 (collections)
+- [ ] Fix B3 (likes), B6 (Bookmarks page), DATA-3 (collections)
 
 ## Phase 3: Scanner (macOS)
 

@@ -14,7 +14,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useRootDirectories } from '../../hooks/useRootDirectories';
 import { useScanLibrary } from '../../hooks/useScanLibrary';
 import { useAppDispatch } from '../../store';
-import { removeBooksByDirectory } from '../../store/librarySlice';
+import { setBooks } from '../../store/librarySlice';
 import { api } from '../../api';
 
 type Section = 'storage' | 'appearance' | 'audio' | 'accessibility' | 'notifications' | 'privacy' | 'help' | 'about';
@@ -179,8 +179,8 @@ export default function SettingsPage() {
       onConfirm: async () => {
         if (pendingRemoveDir) {
           removeDirectory(pendingRemoveDir);
-          await api.removeBooksByDirectory(pendingRemoveDir);
-          dispatch(removeBooksByDirectory(pendingRemoveDir));
+          // The backend matches whole folders (B2), so take its list as is
+          dispatch(setBooks(await api.removeBooksByDirectory(pendingRemoveDir)));
         }
         setConfirmOpen(null);
         setPendingRemoveDir(null);

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import type { LibraryBook } from '../types/library';
 
 type Unsubscribe = () => void;
@@ -24,18 +25,14 @@ export interface BackendApi {
   saveDirectories: (dirs: string[]) => Promise<void>;
 }
 
-// Phase 1 stubs: nothing is read, saved or scanned. Persistence and the folder
-// picker arrive in Phase 2 and the scanner in Phase 3 (see TODO.md).
+// The scanner is still a stub until Phase 3 (see TODO.md).
 const notReady = (method: string) =>
   console.warn(`[api] ${method} is not implemented in the Tauri app yet`);
 
 const scanCompleteListeners = new Set<(data: { totalBooks: number }) => void>();
 
 export const api: BackendApi = {
-  selectDirectory: async () => {
-    notReady('selectDirectory');
-    return null;
-  },
+  selectDirectory: () => invoke<string | null>('select_directory'),
 
   startScan: async () => {
     notReady('startScan');
@@ -51,13 +48,11 @@ export const api: BackendApi = {
   },
   onScanError: () => () => {},
 
-  loadLibrary: async () => [],
-  removeBooksByDirectory: async () => {
-    notReady('removeBooksByDirectory');
-    return [];
-  },
-  saveLibrary: async () => notReady('saveLibrary'),
+  loadLibrary: () => invoke<LibraryBook[]>('load_library'),
+  removeBooksByDirectory: (directory) =>
+    invoke<LibraryBook[]>('remove_books_by_directory', { directory }),
+  saveLibrary: (books) => invoke<void>('save_library', { books }),
 
-  loadDirectories: async () => [],
-  saveDirectories: async () => notReady('saveDirectories'),
+  loadDirectories: () => invoke<string[]>('load_directories'),
+  saveDirectories: (dirs) => invoke<void>('save_directories', { dirs }),
 };

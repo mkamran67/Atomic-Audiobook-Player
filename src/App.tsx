@@ -47,14 +47,13 @@ function AppInner() {
   }, [dirsLoaded, directories.length]);
 
   // Full-screen scan loader triggered from the modal
+  // Shown only while a scan is running. Don't watch for a true→false edge:
+  // a scan that ends at once, or never starts (no folders), would leave the
+  // overlay up for good.
   const [showScanLoader, setShowScanLoader] = useState(false);
-  const prevScanning = useRef(false);
   useEffect(() => {
-    if (prevScanning.current && !isScanning) {
-      setShowScanLoader(false);
-    }
-    prevScanning.current = isScanning;
-  }, [isScanning]);
+    if (showScanLoader && !isScanning) setShowScanLoader(false);
+  }, [showScanLoader, isScanning]);
 
   if (!libraryLoaded || !dirsLoaded) {
     return <LoadingScreen />;
@@ -85,7 +84,7 @@ function AppInner() {
           onClose={() => setShowModal(false)}
         />
       )}
-      {showScanLoader && (
+      {showScanLoader && isScanning && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-6">
             <div className="w-24 h-24 flex items-center justify-center bg-amber-100 dark:bg-amber-900/30 rounded-3xl animate-pulse">

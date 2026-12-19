@@ -27,6 +27,7 @@ npm install
 npm run tauri dev                  # run the app
 npm run build                      # typecheck and build the UI
 cd src-tauri && cargo check        # compile-check the Rust side
+cd src-tauri && cargo test         # Rust unit tests (database, paths, import)
 ```
 
 - `src/`: React UI, copied from `reference/src/` and served by Vite.
