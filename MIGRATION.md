@@ -214,7 +214,11 @@ native playback blocks progress.
       every change. Position comes from frames the device has played.
 - [x] Step 4a: load, play, pause, seek, position and end of file for one file.
       `player_load` only accepts files inside a library folder.
-- [ ] Step 4b: speed, volume, 2x boost with a limiter, the 5-band EQ (B5).
+- [x] Step 4b: speed, volume, 2x boost with a limiter, the 5-band EQ (B5).
+      Speed changes drop the buffer and continue from the same position. EQ,
+      volume, boost and the limiter run in the device callback
+      (`audio/effects.rs`), so they apply at once; the player keeps them
+      across files and before a device opens, which fixes B5.
 - [ ] Step 4c: whole books (gapless chapters, resume, saving, progress; B4).
 - [ ] Step 4d: B7, B8, collections, reopening the device when it changes.
 

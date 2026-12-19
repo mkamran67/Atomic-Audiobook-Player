@@ -49,7 +49,7 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | PLAY-3 | Auto-advance and progress | Stubbed | Not started | Not started |
 | PLAY-4 | Resume position | Implemented | Not started | Not started |
 | PLAY-5 | Sleep timer | Stubbed | Not started | Not started |
-| PLAY-6 | 5-band EQ | Stubbed | Not started | Not started |
+| PLAY-6 | 5-band EQ | Implemented | Not started | Not started |
 | PLAY-7 | EQ menu in the player | Stubbed | Not started | Not started |
 | PLAY-8 | Queue, next and previous | Stubbed | Not started | Not started |
 | DATA-1 | Bookmarks in the player | Implemented | Not started | Not started |
@@ -99,8 +99,12 @@ macOS notes:
   `cargo test` covers decoding, seeking, channel and rate conversion and
   pitch at 1.5x on generated files; `cargo test -- --ignored
   player_on_the_real_device` plays a silent file through CoreAudio (play,
-  pause, seek, end). Not yet heard in the window on real books. Speed,
-  volume, boost and EQ are still ignored until 4b.
+  pause, seek, end). Not yet heard in the window on real books.
+- Phase 4b (PLAY-1 speed and boost, PLAY-6): `cargo test` covers each EQ
+  band's gain at its centre (±6 dB), flat settings leaving samples untouched,
+  the limiter holding boost plus +12 dB under 0.98, the volume ramp, and a
+  speed change mid-stream keeping pitch. The device test also checks that
+  position moves at 2x. Not yet heard in the window.
 
 ## Catch-up lists
 
@@ -123,6 +127,9 @@ Work through these on the machine itself, then record the result above.
 - [ ] Phase 4: do libopus and signalsmith-stretch (C and C++) build? Which cpal
       host is used (ALSA, PulseAudio, PipeWire), and is its default format f32?
       `Output::open` refuses anything else. Run the `--ignored` device test.
+- [ ] Phase 4b: EQ and the limiter run in the cpal callback. Are callback
+      buffers small and regular enough there that changes still apply at once
+      and nothing underruns?
 
 ### Windows
 
@@ -144,6 +151,8 @@ Work through these on the machine itself, then record the result above.
 - [ ] Phase 4: do libopus and signalsmith-stretch build with MSVC? Is the
       WASAPI default format f32 (`Output::open` refuses anything else)? Run the
       `--ignored` device test.
+- [ ] Phase 4b: EQ and the limiter run in the cpal callback. Do WASAPI's
+      callback buffer sizes keep changes immediate and free of underruns?
 
 ## Switching to another OS
 

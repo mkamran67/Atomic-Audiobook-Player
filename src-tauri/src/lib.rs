@@ -55,6 +55,8 @@ pub fn run() {
             commands::player_play,
             commands::player_pause,
             commands::player_seek,
+            commands::player_set_speed,
+            commands::player_set_effects,
             commands::remove_books_by_directory,
             commands::load_directories,
             commands::save_directories,

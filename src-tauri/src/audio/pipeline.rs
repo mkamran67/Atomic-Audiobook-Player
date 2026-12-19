@@ -1,12 +1,14 @@
 //! Turns decoded samples into what the output device plays: matches its
-//! channels and sample rate, and (from step 4b) changes speed without
-//! changing pitch. One time-stretcher does both jobs: stretching time by
+//! channels and sample rate, and changes speed without changing pitch. One time-stretcher does both jobs: stretching time by
 //! (device rate / file rate) / speed, and transposing by file rate / device
 //! rate so the voice keeps its pitch. When the rates match at 1x it is skipped.
 
 use std::collections::VecDeque;
 
 use signalsmith_stretch::Stretch;
+
+pub const MIN_SPEED: f64 = 0.5;
+pub const MAX_SPEED: f64 = 3.0;
 
 pub struct Pipeline {
     in_rate: u32,
@@ -28,7 +30,7 @@ impl Pipeline {
             in_ch,
             out_rate,
             out_ch,
-            speed,
+            speed: speed.clamp(MIN_SPEED, MAX_SPEED),
             stretch: None,
             carry: 0.0,
             mapped: Vec::new(),
@@ -47,6 +49,12 @@ impl Pipeline {
             s.set_transpose_factor(self.in_rate as f32 / self.out_rate as f32, None);
             Some(s)
         };
+    }
+
+    /// Changes speed from the next chunk; the caller drops buffered audio.
+    pub fn set_speed(&mut self, speed: f64) {
+        self.speed = speed.clamp(MIN_SPEED, MAX_SPEED);
+        self.configure();
     }
 
     /// Output frames per input frame.
@@ -173,6 +181,23 @@ mod tests {
         let f = frequency(&out[10_000..], 1, 48_000);
         assert!((f - 500.0).abs() < 10.0, "pitch moved to {f} Hz");
         assert!((p.secs_per_output_frame() - 1.5 / 48_000.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn speed_changes_mid_stream() {
+        let input = sine(48_000, 1, 4.0, 500.0);
+        let (first, rest) = input.split_at(48_000 * 2);
+        let mut p = Pipeline::new(48_000, 1, 48_000, 1, 1.0);
+        assert_eq!(run(&mut p, first, 1).len(), 96_000, "1x passes through");
+        p.set_speed(2.0);
+        let out = run(&mut p, rest, 1);
+        assert_eq!(out.len(), 48_000, "2 s at 2x is 1 s");
+        let f = frequency(&out[10_000..], 1, 48_000);
+        assert!((f - 500.0).abs() < 10.0, "pitch moved to {f} Hz");
+        p.set_speed(1.0);
+        assert_eq!(p.process(&[0.25, 0.5]), [0.25, 0.5], "back to passthrough");
+        p.set_speed(10.0);
+        assert_eq!(p.speed, MAX_SPEED);
     }
 
     #[test]

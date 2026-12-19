@@ -25,6 +25,7 @@ export class AudioEngine {
   private _volume = 1.0;
   private _volumeBoost = false;
   private _rate = 1.0;
+  private _bands = [0, 0, 0, 0, 0];
 
   private onTimeUpdate: TimeUpdateCallback | null = null;
   private onDurationChange: DurationChangeCallback | null = null;
@@ -93,21 +94,34 @@ export class AudioEngine {
     this.seek(this.status.position + seconds);
   }
 
-  // shortcut: speed, volume, boost and EQ reach the Rust player in step 4b;
-  // until then they are remembered here only.
   setPlaybackRate(rate: number): void {
     this._rate = rate;
+    this.send('player_set_speed', { speed: rate }).catch(() => {});
   }
 
   setVolume(v: number): void {
     this._volume = Math.max(0, Math.min(v, 1));
+    this.sendEffects();
   }
 
   setVolumeBoost(enabled: boolean): void {
     this._volumeBoost = enabled;
+    this.sendEffects();
   }
 
-  setEqBands(_bands: number[]): void {}
+  /** Five gains in dB, for 60/250/1000/4000/16000 Hz. Kept by the player across files. */
+  setEqBands(bands: number[]): void {
+    this._bands = bands.slice(0, 5);
+    this.sendEffects();
+  }
+
+  private sendEffects(): void {
+    this.send('player_set_effects', {
+      bands: this._bands,
+      volume: this._volume,
+      boost: this._volumeBoost,
+    }).catch(() => {});
+  }
 
   get currentTime(): number {
     return this.status.position;

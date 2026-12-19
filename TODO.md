@@ -45,7 +45,9 @@ as the work. Work stays on `master`.
 
 - [x] 4a: Rust player for one file: load, play, pause, seek, position, end (`cargo test`, incl. `--ignored` on the device)
 - [ ] 4a: listen in the window to MP3 and M4B files; seek in a long M4B
-- [ ] 4b: speed (pitch kept), volume, boost, 5-band EQ; fix B5 (EQ on first play)
+- [x] 4b: speed (pitch kept), volume, boost with a limiter, 5-band EQ; fix B5 (EQ on first play) (`cargo test`, incl. `--ignored` on the device)
+- [ ] 4b: listen in the window: speed changes, boost, each EQ band, EQ saved before the first play
+- [ ] Settings' default speed and "loudness EQ" are never applied (nor in Electron): apply or remove them
 - [ ] 4c: whole books: gapless chapters, resume, saving and progress in Rust; fix B4; delete `usePlaybackPosition`, `useProgressSync` and the `useBookProgress` map
 - [ ] 4d: fix B7 (empty queue), B8 (Space in text fields); "Play Collection" queues its books; save the player's queue collections (PLAY-8, DATA-3); reopen the device when it changes
 

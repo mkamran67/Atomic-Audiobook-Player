@@ -9,6 +9,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::audio::effects::Settings;
 use crate::audio::player::{Cmd, Event as PlayerEvent, Player};
 use crate::bookmarks::{self, Bookmark};
 use crate::collections::{self, Collection};
@@ -240,4 +241,16 @@ pub fn player_pause(player: State<Player>) -> Result<()> {
 #[tauri::command]
 pub fn player_seek(player: State<Player>, secs: f64) -> Result<()> {
     player.send(Cmd::Seek(secs))
+}
+
+#[tauri::command]
+pub fn player_set_speed(player: State<Player>, speed: f64) -> Result<()> {
+    player.send(Cmd::SetSpeed(speed))
+}
+
+/// `bands` must be exactly five dB values (serde rejects other lengths);
+/// out-of-range values are clamped by the player.
+#[tauri::command]
+pub fn player_set_effects(player: State<Player>, bands: [f32; 5], volume: f32, boost: bool) -> Result<()> {
+    player.send(Cmd::SetEffects(Settings { bands, volume, boost }))
 }

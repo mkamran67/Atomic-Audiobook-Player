@@ -12,6 +12,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::Serialize;
 
 use super::decode::Source;
+use super::effects::{Effects, Settings};
 use super::pipeline::{Clock, Pipeline};
 use crate::error::{Error, Result};
 
@@ -24,6 +25,8 @@ pub enum Cmd {
     Play,
     Pause,
     Seek(f64),
+    SetSpeed(f64),
+    SetEffects(Settings),
     DeviceFailed(String),
 }
 
@@ -70,6 +73,8 @@ struct Output {
     played: Arc<AtomicU64>,
     flush: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    /// EQ, volume and boost changes for the callback, which applies them at once.
+    settings: rtrb::Producer<Settings>,
     rate: u32,
     channels: usize,
 }
@@ -77,7 +82,7 @@ struct Output {
 impl Output {
     /// Opens the default output device. shortcut: f32 devices only (every
     /// macOS device is); other formats wait for the Linux and Windows catch-up.
-    fn open(tx: Sender<Cmd>) -> Result<Output> {
+    fn open(tx: Sender<Cmd>, initial: Settings) -> Result<Output> {
         let fail = |e: &dyn std::fmt::Display| Error::Other(format!("audio output: {e}"));
         let device = cpal::default_host().default_output_device().ok_or_else(|| fail(&"no output device"))?;
         let config = device.default_output_config().map_err(|e| fail(&e))?;
@@ -93,11 +98,20 @@ impl Output {
         let flush = Arc::new(AtomicBool::new(false));
         let paused = Arc::new(AtomicBool::new(true));
         let (p, f, z) = (played.clone(), flush.clone(), paused.clone());
+        let (settings, mut settings_rx) = rtrb::RingBuffer::new(8);
+        let mut effects = Effects::new(rate, channels, initial);
         let stream = device
             .build_output_stream(
                 config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     let mut frames = 0;
+                    let mut latest = None;
+                    while let Ok(s) = settings_rx.pop() {
+                        latest = Some(s);
+                    }
+                    if let Some(s) = latest {
+                        effects.set(s);
+                    }
                     if f.load(Ordering::Acquire) {
                         while consumer.pop().is_ok() {
                             frames += 1;
@@ -119,6 +133,7 @@ impl Output {
                             }
                             frames += 1;
                         }
+                        effects.process(data);
                     }
                     p.fetch_add(frames, Ordering::Relaxed);
                 },
@@ -129,7 +144,7 @@ impl Output {
             )
             .map_err(|e| fail(&e))?;
         stream.play().map_err(|e| fail(&e))?;
-        Ok(Output { _stream: stream, producer, played, flush, paused, rate, channels })
+        Ok(Output { _stream: stream, producer, played, flush, paused, settings, rate, channels })
     }
 
     /// Drops what is waiting for the device; returns once the device has done so.
@@ -158,6 +173,9 @@ struct Thread {
     pushed: u64,
     eof: bool,
     playing: bool,
+    speed: f64,
+    /// Kept here so they apply to a device opened later, before anything plays.
+    effects: Settings,
     last_state: Instant,
     last_position: f64,
 }
@@ -178,6 +196,8 @@ impl Thread {
             pushed: 0,
             eof: false,
             playing: false,
+            speed: 1.0,
+            effects: Settings::default(),
             last_state: Instant::now(),
             last_position: 0.0,
         }
@@ -207,6 +227,15 @@ impl Thread {
             Cmd::Play => self.set_playing(true),
             Cmd::Pause => self.set_playing(false),
             Cmd::Seek(secs) => self.seek(secs),
+            Cmd::SetSpeed(speed) => self.set_speed(speed),
+            Cmd::SetEffects(s) => {
+                self.effects = s;
+                if let Some(out) = &mut self.out {
+                    // Full only if the callback has stopped; the next device gets `self.effects`.
+                    let _ = out.settings.push(s);
+                }
+                Ok(())
+            }
             Cmd::DeviceFailed(e) => {
                 // shortcut: playback stops; step 4d reopens the new device and carries on.
                 self.out = None;
@@ -227,7 +256,7 @@ impl Thread {
 
     fn output(&mut self) -> Result<&Output> {
         if self.out.is_none() {
-            self.out = Some(Output::open(self.device_tx.clone())?);
+            self.out = Some(Output::open(self.device_tx.clone(), self.effects)?);
         }
         Ok(self.out.as_ref().expect("just opened"))
     }
@@ -240,7 +269,7 @@ impl Thread {
         let out = self.output()?;
         out.paused.store(true, Ordering::Relaxed);
         let (rate, channels) = (out.rate, out.channels);
-        self.pipe = Some(Pipeline::new(src.rate, src.channels, rate, channels, 1.0));
+        self.pipe = Some(Pipeline::new(src.rate, src.channels, rate, channels, self.speed));
         self.src = Some(src);
         self.path = Some(path.to_string_lossy().into_owned());
         self.restart_at(start)
@@ -251,6 +280,20 @@ impl Thread {
             return Ok(());
         }
         self.restart_at(secs)
+    }
+
+    /// Audio already buffered was made at the old speed, so it is dropped and
+    /// playback continues from where the listener is.
+    fn set_speed(&mut self, speed: f64) -> Result<()> {
+        self.speed = speed;
+        if self.src.is_none() {
+            return Ok(());
+        }
+        let at = self.position();
+        if let Some(p) = &mut self.pipe {
+            p.set_speed(speed);
+        }
+        self.restart_at(at)
     }
 
     /// Empties every buffer and continues from `secs`.
@@ -405,6 +448,28 @@ mod tests {
         let paused = states.lock().unwrap().last().cloned().unwrap();
         std::thread::sleep(Duration::from_millis(300));
         assert!(!paused.playing);
+
+        // At 2x, position moves twice as fast as the clock.
+        player.send(Cmd::SetEffects(Settings { bands: [6.0; 5], volume: 0.5, boost: true })).unwrap();
+        player.send(Cmd::Seek(0.2)).unwrap();
+        player.send(Cmd::SetSpeed(2.0)).unwrap();
+        player.send(Cmd::Play).unwrap();
+        let wait_for_state = || {
+            let n = states.lock().unwrap().len();
+            while states.lock().unwrap().len() == n {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            (Instant::now(), states.lock().unwrap().last().cloned().unwrap())
+        };
+        std::thread::sleep(Duration::from_millis(100));
+        let (t0, a) = wait_for_state();
+        std::thread::sleep(Duration::from_millis(300));
+        let (t1, b) = wait_for_state();
+        assert!(a.playing && b.playing);
+        let rate = (b.position - a.position) / (t1 - t0).as_secs_f64();
+        assert!((rate - 2.0).abs() < 0.4, "moved {rate}x");
+        player.send(Cmd::Pause).unwrap();
+        player.send(Cmd::SetSpeed(1.0)).unwrap();
 
         player.send(Cmd::Seek(1.5)).unwrap();
         player.send(Cmd::Play).unwrap();
