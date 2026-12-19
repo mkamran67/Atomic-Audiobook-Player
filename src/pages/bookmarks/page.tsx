@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSidebarCollapsed } from '../../hooks/useSidebarCollapsed';
 import Sidebar from '../../components/feature/Sidebar';
-import type { MockBookmark } from '../../types/bookmark';
+import { useBookmarks, type Bookmark } from '../../hooks/useBookmarks';
 import { useAppSelector } from '../../store';
 import BooksShelf from './components/BooksShelf';
 import BookmarkGroup from './components/BookmarkGroup';
@@ -13,7 +13,7 @@ export default function BookmarksPage() {
   const [search, setSearch] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const libraryBooks = useAppSelector((state) => state.library.books);
-  const [bookmarks, setBookmarks] = useState<MockBookmark[]>([]);
+  const { bookmarks, removeBookmark } = useBookmarks();
 
   // ── Collapse state (lifted from BookmarkGroup) ───────────────────────────
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
@@ -27,7 +27,7 @@ export default function BookmarksPage() {
   };
 
   const handleDelete = (id: string) => {
-    setBookmarks((prev) => prev.filter((bm) => bm.id !== id));
+    removeBookmark(id);
   };
 
   // Map of bookId → count (for the shelf badges)
@@ -47,7 +47,7 @@ export default function BookmarksPage() {
         b.title.toLowerCase().includes(q) ||
         b.author.toLowerCase().includes(q)
     );
-  }, [q]);
+  }, [q, libraryBooks]);
 
   // Filtered + grouped bookmarks
   const filteredGroups = useMemo(() => {
@@ -72,7 +72,7 @@ export default function BookmarksPage() {
     }
 
     // Group by bookId preserving the order books appear in library
-    const grouped = new Map<string, MockBookmark[]>();
+    const grouped = new Map<string, Bookmark[]>();
     bms.forEach((bm) => {
       const arr = grouped.get(bm.bookId) ?? [];
       arr.push(bm);
@@ -86,7 +86,7 @@ export default function BookmarksPage() {
         marks: marks.sort((a, b) => a.time - b.time),
       }))
       .filter((g) => g.book);
-  }, [bookmarks, selectedBookId, q]);
+  }, [bookmarks, selectedBookId, q, libraryBooks]);
 
   const allCollapsed =
     filteredGroups.length > 0 &&

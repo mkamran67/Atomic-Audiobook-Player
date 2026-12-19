@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSidebarCollapsed } from '../../hooks/useSidebarCollapsed';
 import Sidebar from '../../components/feature/Sidebar';
@@ -7,6 +7,9 @@ import { useAppSelector } from '../../store';
 import CollectionCard from './components/CollectionCard';
 import CollectionDetail from './components/CollectionDetail';
 import CreateCollectionModal from './components/CreateCollectionModal';
+import { api } from '../../api';
+
+const logError = (what: string) => (e: unknown) => console.error(`[collections] could not ${what}`, e);
 
 export default function CollectionsPage() {
   const navigate = useNavigate();
@@ -15,6 +18,12 @@ export default function CollectionsPage() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.listCollections().then((list) => { if (!cancelled) setCollections(list); }, logError('load'));
+    return () => { cancelled = true; };
+  }, []);
 
   const handleTabChange = (tab: string) => {
     if (tab === 'home')      { navigate('/');            return; }
@@ -33,16 +42,19 @@ export default function CollectionsPage() {
       createdAt: Date.now(),
     };
     setCollections((prev) => [newCol, ...prev]);
+    api.saveCollection(newCol).catch(logError('save'));
     setShowCreate(false);
     setSelectedId(newCol.id);
   }
 
   function handleUpdate(updated: Collection) {
     setCollections((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    api.saveCollection(updated).catch(logError('save'));
   }
 
   function handleDelete(id: string) {
     setCollections((prev) => prev.filter((c) => c.id !== id));
+    api.deleteCollection(id).catch(logError('delete'));
     setSelectedId(null);
   }
 

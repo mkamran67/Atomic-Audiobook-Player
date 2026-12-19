@@ -1,10 +1,10 @@
 import { LibraryBook } from '../../../types/library';
-import { MockBookmark, formatBookmarkTime, formatRelativeDate } from '../../../types/bookmark';
+import { Bookmark, formatBookmarkTime, formatRelativeDate } from '../../../types/bookmark';
 import CoverImage from '../../../components/base/CoverImage';
 
 interface BookmarkGroupProps {
   book: LibraryBook;
-  bookmarks: MockBookmark[];
+  bookmarks: Bookmark[];
   isCollapsed: boolean;
   onToggle: () => void;
   onDelete: (id: string) => void;

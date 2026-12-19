@@ -6,6 +6,8 @@ use rusqlite::Connection;
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
+use crate::bookmarks::{self, Bookmark};
+use crate::collections::{self, Collection};
 use crate::error::{Error, Result};
 use crate::library::{self, Book};
 use crate::progress::{self, Playback};
@@ -91,4 +93,44 @@ pub fn save_playback_state(db: State<Db>, book_id: String, chapter_index: i64, p
 #[tauri::command]
 pub fn clear_playback_state(db: State<Db>, book_id: Option<String>) -> Result<()> {
     progress::clear_playback(&*db.lock()?, book_id.as_deref())
+}
+
+#[tauri::command]
+pub fn list_bookmarks(db: State<Db>) -> Result<Vec<Bookmark>> {
+    bookmarks::list(&*db.lock()?)
+}
+
+#[tauri::command]
+pub fn add_bookmark(db: State<Db>, bookmark: Bookmark) -> Result<()> {
+    bookmarks::add(&*db.lock()?, &bookmark)
+}
+
+#[tauri::command]
+pub fn update_bookmark(db: State<Db>, id: String, label: String, note: Option<String>) -> Result<()> {
+    bookmarks::update(&*db.lock()?, &id, &label, note.as_deref())
+}
+
+#[tauri::command]
+pub fn remove_bookmark(db: State<Db>, id: String) -> Result<()> {
+    bookmarks::remove(&*db.lock()?, &id)
+}
+
+#[tauri::command]
+pub fn clear_bookmarks(db: State<Db>) -> Result<()> {
+    bookmarks::clear(&*db.lock()?)
+}
+
+#[tauri::command]
+pub fn list_collections(db: State<Db>) -> Result<Vec<Collection>> {
+    collections::list(&*db.lock()?)
+}
+
+#[tauri::command]
+pub fn save_collection(db: State<Db>, collection: Collection) -> Result<()> {
+    collections::save(&mut *db.lock()?, &collection)
+}
+
+#[tauri::command]
+pub fn delete_collection(db: State<Db>, id: String) -> Result<()> {
+    collections::delete(&*db.lock()?, &id)
 }

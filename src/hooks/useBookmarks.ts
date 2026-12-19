@@ -1,40 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import type { Bookmark } from '../types/bookmark';
 
-const STORAGE_KEY = 'audiobook_bookmarks';
+export type { Bookmark };
 
-export interface Bookmark {
-  id: string;
-  bookId: string;
-  time: number;
-  label: string;
-  note?: string;
-  createdAt: number;
-}
+const logError = (what: string) => (e: unknown) => console.error(`[bookmarks] could not ${what}`, e);
 
-function load(): Bookmark[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Bookmark[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persist(list: Bookmark[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore
-  }
-}
-
+/** Bookmarks from the backend. Changes show at once and are saved in the background. */
 export function useBookmarks() {
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>(load);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
 
-  const save = (list: Bookmark[]) => {
-    persist(list);
-    setBookmarks(list);
-  };
+  useEffect(() => {
+    let cancelled = false;
+    api.listBookmarks().then((loaded) => {
+      if (cancelled) return;
+      // Keep anything added before the list arrived.
+      setBookmarks((prev) => [...loaded, ...prev.filter((p) => !loaded.some((l) => l.id === p.id))]);
+    }, logError('load'));
+    return () => { cancelled = true; };
+  }, []);
 
   const addBookmark = (bookId: string, time: number, label: string): Bookmark => {
     const entry: Bookmark = {
@@ -44,21 +28,20 @@ export function useBookmarks() {
       label,
       createdAt: Date.now(),
     };
-    const updated = [...bookmarks, entry].sort((a, b) => a.time - b.time);
-    save(updated);
+    setBookmarks((prev) => [...prev, entry]);
+    api.addBookmark(entry).catch(logError('add'));
     return entry;
   };
 
   const updateBookmark = (id: string, label: string, note?: string) => {
-    save(
-      bookmarks.map((b) =>
-        b.id === id ? { ...b, label, note: note?.trim() || undefined } : b
-      )
-    );
+    const trimmed = note?.trim() || undefined;
+    setBookmarks((prev) => prev.map((b) => (b.id === id ? { ...b, label, note: trimmed } : b)));
+    api.updateBookmark(id, label, trimmed).catch(logError('update'));
   };
 
   const removeBookmark = (id: string) => {
-    save(bookmarks.filter((b) => b.id !== id));
+    setBookmarks((prev) => prev.filter((b) => b.id !== id));
+    api.removeBookmark(id).catch(logError('remove'));
   };
 
   const getBookmarks = (bookId: string): Bookmark[] =>

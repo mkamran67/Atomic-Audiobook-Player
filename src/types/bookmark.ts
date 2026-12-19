@@ -1,4 +1,4 @@
-export interface MockBookmark {
+export interface Bookmark {
   id: string;
   bookId: string;
   time: number;

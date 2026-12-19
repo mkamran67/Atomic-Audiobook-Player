@@ -1,3 +1,5 @@
+mod bookmarks;
+mod collections;
 mod commands;
 mod db;
 mod error;
@@ -41,6 +43,14 @@ pub fn run() {
             commands::get_playback_state,
             commands::save_playback_state,
             commands::clear_playback_state,
+            commands::list_bookmarks,
+            commands::add_bookmark,
+            commands::update_bookmark,
+            commands::remove_bookmark,
+            commands::clear_bookmarks,
+            commands::list_collections,
+            commands::save_collection,
+            commands::delete_collection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

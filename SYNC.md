@@ -52,9 +52,9 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | PLAY-6 | 5-band EQ | Stubbed | Not started | Not started |
 | PLAY-7 | EQ menu in the player | Stubbed | Not started | Not started |
 | PLAY-8 | Queue, next and previous | Stubbed | Not started | Not started |
-| DATA-1 | Bookmarks in the player | Stubbed | Not started | Not started |
-| DATA-2 | Bookmarks page | Stubbed | Not started | Not started |
-| DATA-3 | Collections | Stubbed | Not started | Not started |
+| DATA-1 | Bookmarks in the player | Implemented | Not started | Not started |
+| DATA-2 | Bookmarks page | Implemented | Not started | Not started |
+| DATA-3 | Collections | Implemented | Not started | Not started |
 | DATA-4 | Preferences | Implemented | Not started | Not started |
 | DATA-5 | Log viewer | Stubbed | Not started | Not started |
 | PKG-1 | Installable package | Not started | Not started | Not started |
@@ -82,6 +82,13 @@ macOS notes:
   saved through their own commands (`src-tauri/src/progress.rs`); progress no
   longer rewrites the whole library. Covered by `cargo test` only: the database
   here has no books, and resume needs audio (Phase 4). Not checked in the window.
+- DATA-1, DATA-2, DATA-3: bookmarks and collections are in SQLite
+  (`src-tauri/src/bookmarks.rs`, `collections.rs`). The Bookmarks page now
+  shows saved bookmarks (B6) and collections survive leaving the page. Removing
+  a book removes its bookmarks and collection entries. Bookmarks saved in
+  `localStorage` before this are not carried over. Covered by `cargo test`
+  only; not checked in the window. "Play Collection" still only opens it, and
+  the player keeps its own unsaved queue collections (`AudioPlayer.tsx`).
 
 ## Catch-up lists
 

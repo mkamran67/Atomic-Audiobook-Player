@@ -31,7 +31,8 @@ as the work. Work stays on `master`.
 - [ ] Check in the window: change each setting, restart, it survives
 - [x] Commands for likes, progress and playback state (B3, PLAY-4)
 - [ ] Check in the window: like a book, restart, the like survives
-- [ ] Commands for bookmarks (B6) and collections (DATA-3)
+- [x] Commands for bookmarks (B6) and collections (DATA-3)
+- [ ] Check in the window: add a bookmark and a collection, restart, both survive
 - [ ] Logs stay in `localStorage` until Phase 5 moves them to `tracing`
 
 ## Phase 3: Scanner (macOS)
@@ -44,6 +45,7 @@ as the work. Work stays on `master`.
 - [ ] Rust playback and EQ
 - [ ] Fix B4 (auto-advance and progress), B5 (EQ on first play), B7 (empty queue), B8 (Space in text fields)
 - [ ] Resume position per book (PLAY-4)
+- [ ] "Play Collection" queues its books; save or drop the player's own queue collections (PLAY-8, DATA-3)
 - [ ] Move `useBookProgress` (current chapter) out of `localStorage` with the B4 fix
 
 ## Phase 5 and 6: Parity, then macOS package

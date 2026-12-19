@@ -166,7 +166,7 @@ export default function SettingsPage() {
       description: 'All saved bookmarks and highlights will be permanently removed. This cannot be undone.',
       confirmLabel: 'Clear Bookmarks',
       onConfirm: () => {
-        localStorage.removeItem('audiobook_bookmarks');
+        api.clearBookmarks().catch((e) => console.error('[settings] could not clear bookmarks', e));
         setConfirmOpen(null);
         triggerToast('Bookmarks cleared');
       },

@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LibraryBook } from '../types/library';
+import type { Bookmark } from '../types/bookmark';
+import type { Collection } from '../types/collection';
 
 type Unsubscribe = () => void;
 
@@ -33,6 +35,16 @@ export interface BackendApi {
   savePlaybackState: (bookId: string, chapterIndex: number, positionSecs: number) => Promise<void>;
   /** `null` clears every book. */
   clearPlaybackState: (bookId: string | null) => Promise<void>;
+
+  // Bookmarks and collections
+  listBookmarks: () => Promise<Bookmark[]>;
+  addBookmark: (bookmark: Bookmark) => Promise<void>;
+  updateBookmark: (id: string, label: string, note?: string) => Promise<void>;
+  removeBookmark: (id: string) => Promise<void>;
+  clearBookmarks: () => Promise<void>;
+  listCollections: () => Promise<Collection[]>;
+  saveCollection: (collection: Collection) => Promise<void>;
+  deleteCollection: (id: string) => Promise<void>;
 }
 
 // The scanner is still a stub until Phase 3 (see TODO.md).
@@ -73,4 +85,14 @@ export const api: BackendApi = {
   savePlaybackState: (bookId, chapterIndex, positionSecs) =>
     invoke<void>('save_playback_state', { bookId, chapterIndex, positionSecs }),
   clearPlaybackState: (bookId) => invoke<void>('clear_playback_state', { bookId }),
+
+  listBookmarks: () => invoke<Bookmark[]>('list_bookmarks'),
+  addBookmark: (bookmark) => invoke<void>('add_bookmark', { bookmark }),
+  updateBookmark: (id, label, note) =>
+    invoke<void>('update_bookmark', { id, label, note: note ?? null }),
+  removeBookmark: (id) => invoke<void>('remove_bookmark', { id }),
+  clearBookmarks: () => invoke<void>('clear_bookmarks'),
+  listCollections: () => invoke<Collection[]>('list_collections'),
+  saveCollection: (collection) => invoke<void>('save_collection', { collection }),
+  deleteCollection: (id) => invoke<void>('delete_collection', { id }),
 };
