@@ -10,6 +10,7 @@ import { useScanLibrary } from "./hooks/useScanLibrary";
 import { useAppSelector } from "./store";
 import RootDirectoryModal from "./components/feature/RootDirectoryModal";
 import { api } from "./api";
+import { log } from "./utils/logger";
 
 function LoadingScreen() {
   return (
@@ -35,6 +36,12 @@ function AppInner() {
 
   // This hook triggers library loading from disk on mount
   const { isScanning, progress, currentDir, startScan } = useScanLibrary();
+
+  // Scan problems (unreadable folders, skipped WMA books) go to Settings → Logs.
+  useEffect(
+    () => api.onScanError(({ message, path }) => log("warn", path ? `${message}: ${path}` : message)),
+    [],
+  );
 
   // Show modal on first launch when no directories exist; keep open until user dismisses
   const [showModal, setShowModal] = useState(false);

@@ -7,6 +7,7 @@ mod import;
 mod library;
 mod paths;
 mod progress;
+mod scanner;
 mod settings;
 
 use std::sync::Mutex;
@@ -26,13 +27,24 @@ fn open_database() -> error::Result<rusqlite::Connection> {
 
 pub fn run() {
     let conn = open_database().expect("could not open the library database");
+    let mut allowed = library::load_directories(&conn).unwrap_or_default();
+    if let Ok(c) = commands::covers_dir() {
+        allowed.push(c.to_string_lossy().into_owned());
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::Db(Mutex::new(conn)))
+        .manage(commands::Scan::default())
+        .setup(move |app| {
+            commands::allow_files(app.handle(), &allowed);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::select_directory,
             commands::load_library,
-            commands::save_library,
+            commands::update_books,
+            commands::start_scan,
+            commands::cancel_scan,
             commands::remove_books_by_directory,
             commands::load_directories,
             commands::save_directories,

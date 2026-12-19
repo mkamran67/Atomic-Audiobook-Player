@@ -1,9 +1,12 @@
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { LibraryBook } from '../types/library';
 import type { Bookmark } from '../types/bookmark';
 import type { Collection } from '../types/collection';
 
 type Unsubscribe = () => void;
+
+export type BookEdits = Partial<Pick<LibraryBook, 'author' | 'genre' | 'year' | 'narrator'>>;
 
 export interface PlaybackState { chapterIndex: number; positionSecs: number }
 
@@ -22,7 +25,8 @@ export interface BackendApi {
   // Library persistence
   loadLibrary: () => Promise<LibraryBook[]>;
   removeBooksByDirectory: (directory: string) => Promise<LibraryBook[]>;
-  saveLibrary: (books: LibraryBook[]) => Promise<void>;
+  /** Bulk edit; the fields given are kept across rescans. */
+  updateBooks: (ids: string[], fields: BookEdits) => Promise<void>;
 
   // Directory persistence
   loadDirectories: () => Promise<string[]>;
@@ -47,33 +51,34 @@ export interface BackendApi {
   deleteCollection: (id: string) => Promise<void>;
 }
 
-// The scanner is still a stub until Phase 3 (see TODO.md).
-const notReady = (method: string) =>
-  console.warn(`[api] ${method} is not implemented in the Tauri app yet`);
+/** Subscribes to a backend event; the returned function unsubscribes. */
+function on<T>(event: string, cb: (payload: T) => void): Unsubscribe {
+  const off = listen<T>(event, (e) => cb(e.payload));
+  return () => { off.then((f) => f()); };
+}
 
-const scanCompleteListeners = new Set<(data: { totalBooks: number }) => void>();
+/**
+ * The backend stores covers as file paths; the webview loads them through
+ * Tauri's asset protocol. shortcut: only `/` paths are converted (macOS); check
+ * Windows drive-letter paths in its catch-up.
+ */
+const forUi = (b: LibraryBook): LibraryBook =>
+  b.cover.startsWith('/') ? { ...b, cover: convertFileSrc(b.cover) } : b;
 
 export const api: BackendApi = {
   selectDirectory: () => invoke<string | null>('select_directory'),
 
-  startScan: async () => {
-    notReady('startScan');
-    // End the scan straight away, otherwise the scan overlay never closes
-    scanCompleteListeners.forEach((cb) => cb({ totalBooks: 0 }));
-  },
-  cancelScan: async () => notReady('cancelScan'),
-  onScanProgress: () => () => {},
-  onBookFound: () => () => {},
-  onScanComplete: (cb) => {
-    scanCompleteListeners.add(cb);
-    return () => { scanCompleteListeners.delete(cb); };
-  },
-  onScanError: () => () => {},
+  startScan: (directories) => invoke<void>('start_scan', { directories }),
+  cancelScan: () => invoke<void>('cancel_scan'),
+  onScanProgress: (cb) => on('scan://progress', cb),
+  onBookFound: (cb) => on<LibraryBook>('scan://book-found', (b) => cb(forUi(b))),
+  onScanComplete: (cb) => on('scan://complete', cb),
+  onScanError: (cb) => on('scan://error', cb),
 
-  loadLibrary: () => invoke<LibraryBook[]>('load_library'),
+  loadLibrary: () => invoke<LibraryBook[]>('load_library').then((books) => books.map(forUi)),
   removeBooksByDirectory: (directory) =>
-    invoke<LibraryBook[]>('remove_books_by_directory', { directory }),
-  saveLibrary: (books) => invoke<void>('save_library', { books }),
+    invoke<LibraryBook[]>('remove_books_by_directory', { directory }).then((books) => books.map(forUi)),
+  updateBooks: (ids, fields) => invoke<void>('update_books', { ids, fields }),
 
   loadDirectories: () => invoke<string[]>('load_directories'),
   saveDirectories: (dirs) => invoke<void>('save_directories', { dirs }),

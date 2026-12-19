@@ -1,9 +1,9 @@
 //! Books, chapters and root folders. Field names match the UI's `LibraryBook`.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::paths;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -56,14 +56,21 @@ fn not_started() -> String {
     "not-started".into()
 }
 
+const BOOK_COLUMNS: &str = "SELECT id, title, author, genre, cover, rating, status, progress, year,
+        duration, duration_ms, liked, folder_path, added_at, narrator, last_played_at FROM books";
+
 pub fn load_books(conn: &Connection) -> Result<Vec<Book>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, title, author, genre, cover, rating, status, progress, year,
-                duration, duration_ms, liked, folder_path, added_at, narrator, last_played_at
-         FROM books ORDER BY added_at, id",
-    )?;
+    query_books(conn, &format!("{BOOK_COLUMNS} ORDER BY added_at, id"), [])
+}
+
+pub fn load_book(conn: &Connection, id: &str) -> Result<Option<Book>> {
+    Ok(query_books(conn, &format!("{BOOK_COLUMNS} WHERE id = ?1"), [id])?.pop())
+}
+
+fn query_books(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<Book>> {
+    let mut stmt = conn.prepare(sql)?;
     let mut books = stmt
-        .query_map([], |r| {
+        .query_map(p, |r| {
             Ok(Book {
                 id: r.get(0)?,
                 title: r.get(1)?,
@@ -157,24 +164,120 @@ fn upsert_in(tx: &rusqlite::Transaction, books: &[Book]) -> Result<()> {
     Ok(())
 }
 
-/// Makes the stored library exactly `books`. Kept for the UI's `saveLibrary`
-/// until the scanner and progress code move to `upsert_books` (Phases 3 and 4).
-pub fn replace_books(conn: &mut Connection, books: &[Book]) -> Result<()> {
+/// Saves a book the scanner found and returns it as stored. A book already in
+/// the library keeps the user's state (likes, progress, status, rating, dates)
+/// and any field the user edited in bulk edit (LIB-7); the rest comes from the files.
+pub fn save_scanned(conn: &mut Connection, b: &Book) -> Result<Book> {
     let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO books (id, title, author, genre, cover, rating, status, progress, year,
+                            duration, duration_ms, liked, folder_path, added_at, narrator)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, 'not-started', 0, ?6, ?7, ?8, 0, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title, cover = excluded.cover, duration = excluded.duration,
+            duration_ms = excluded.duration_ms, folder_path = excluded.folder_path,
+            author   = CASE WHEN EXISTS (SELECT 1 FROM json_each(books.edited) WHERE value = 'author')
+                            THEN books.author ELSE excluded.author END,
+            genre    = CASE WHEN EXISTS (SELECT 1 FROM json_each(books.edited) WHERE value = 'genre')
+                            THEN books.genre ELSE excluded.genre END,
+            year     = CASE WHEN EXISTS (SELECT 1 FROM json_each(books.edited) WHERE value = 'year')
+                            THEN books.year ELSE excluded.year END,
+            narrator = CASE WHEN EXISTS (SELECT 1 FROM json_each(books.edited) WHERE value = 'narrator')
+                            THEN books.narrator ELSE excluded.narrator END",
+        params![
+            b.id,
+            b.title,
+            b.author,
+            b.genre,
+            b.cover,
+            b.year,
+            b.duration,
+            b.duration_ms,
+            paths::normalize(&b.folder_path),
+            b.added_at,
+            b.narrator,
+        ],
+    )?;
+    tx.execute("DELETE FROM chapters WHERE book_id = ?1", [&b.id])?;
     {
-        let keep: std::collections::HashSet<&str> = books.iter().map(|b| b.id.as_str()).collect();
-        let ids: Vec<String> = tx
-            .prepare("SELECT id FROM books")?
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        let mut del = tx.prepare("DELETE FROM books WHERE id = ?1")?;
-        for id in ids.iter().filter(|id| !keep.contains(id.as_str())) {
-            del.execute([id])?;
+        let mut add = tx.prepare(
+            "INSERT INTO chapters (book_id, idx, title, file_path, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for c in &b.chapters {
+            add.execute(params![b.id, c.index, c.title, c.file_path, c.duration_ms])?;
         }
-        upsert_in(&tx, books)?;
+    }
+    tx.commit()?;
+    load_book(conn, &b.id)?.ok_or_else(|| Error::Other(format!("book {} vanished after saving", b.id)))
+}
+
+/// The fields bulk edit can change. Only the ones given are changed.
+#[derive(Debug, Default, Deserialize)]
+pub struct BookEdits {
+    pub author: Option<String>,
+    pub genre: Option<String>,
+    pub year: Option<i64>,
+    pub narrator: Option<String>,
+}
+
+/// Applies a bulk edit and records which fields were edited, so a rescan keeps them.
+pub fn update_fields(conn: &mut Connection, ids: &[String], e: &BookEdits) -> Result<()> {
+    let tx = conn.transaction()?;
+    for id in ids {
+        let edited: String = tx
+            .query_row("SELECT edited FROM books WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| Error::Other(format!("no book with id {id}")))?;
+        let mut edited: Vec<String> = serde_json::from_str(&edited).unwrap_or_default();
+        let mut mark = |f: &str| {
+            if !edited.iter().any(|x| x == f) {
+                edited.push(f.into());
+            }
+        };
+        if let Some(v) = &e.author {
+            tx.execute("UPDATE books SET author = ?2 WHERE id = ?1", params![id, v])?;
+            mark("author");
+        }
+        if let Some(v) = &e.genre {
+            tx.execute("UPDATE books SET genre = ?2 WHERE id = ?1", params![id, v])?;
+            mark("genre");
+        }
+        if let Some(v) = e.year {
+            tx.execute("UPDATE books SET year = ?2 WHERE id = ?1", params![id, v])?;
+            mark("year");
+        }
+        if let Some(v) = &e.narrator {
+            tx.execute("UPDATE books SET narrator = ?2 WHERE id = ?1", params![id, v])?;
+            mark("narrator");
+        }
+        tx.execute(
+            "UPDATE books SET edited = ?2 WHERE id = ?1",
+            params![id, serde_json::to_string(&edited)?],
+        )?;
     }
     tx.commit()?;
     Ok(())
+}
+
+/// Removes books in `dir` or below it that are not in `keep`. Used after a
+/// finished scan to drop books whose folder is gone; returns how many went.
+pub fn prune(conn: &mut Connection, dir: &str, keep: &std::collections::HashSet<String>) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let mut n = 0;
+    {
+        let rows: Vec<(String, String)> = tx
+            .prepare("SELECT id, folder_path FROM books")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut del = tx.prepare("DELETE FROM books WHERE id = ?1")?;
+        for (id, folder) in rows {
+            if paths::is_within(&folder, dir) && !keep.contains(&id) {
+                n += del.execute([id])?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(n)
 }
 
 /// Removes books in `dir` or below it, and returns the books that remain.
@@ -275,13 +378,44 @@ mod tests {
     }
 
     #[test]
-    fn replace_drops_unlisted_books() {
+    fn rescan_keeps_user_state_and_edited_fields() {
         let mut c = open_in_memory();
-        upsert_books(&mut c, &[sample("a", "/A"), sample("b", "/B")]).unwrap();
-        let mut b = sample("b", "/B");
-        b.liked = true;
-        replace_books(&mut c, &[b.clone()]).unwrap();
-        assert_eq!(load_books(&c).unwrap(), vec![b]);
+        let mut b = sample("a", "/A");
+        save_scanned(&mut c, &b).unwrap();
+        crate::progress::set_liked(&c, "a", true).unwrap();
+        crate::progress::set_progress(&c, "a", 50.0, "in-progress").unwrap();
+        let edit = BookEdits { author: Some("Mine".into()), ..Default::default() };
+        update_fields(&mut c, &["a".into()], &edit).unwrap();
+
+        b.author = "From tags".into();
+        b.genre = "New genre".into();
+        b.title = "New title".into();
+        b.added_at = 999;
+        let saved = save_scanned(&mut c, &b).unwrap();
+        assert_eq!(saved.author, "Mine");
+        assert_eq!(saved.genre, "New genre");
+        assert_eq!(saved.title, "New title");
+        assert!(saved.liked);
+        assert_eq!((saved.progress, saved.status.as_str(), saved.added_at), (50.0, "in-progress", 1));
+    }
+
+    #[test]
+    fn bulk_edit_on_unknown_book_changes_nothing() {
+        let mut c = open_in_memory();
+        upsert_books(&mut c, &[sample("a", "/A")]).unwrap();
+        let edit = BookEdits { genre: Some("X".into()), ..Default::default() };
+        assert!(update_fields(&mut c, &["a".into(), "nope".into()], &edit).is_err());
+        assert_eq!(load_books(&c).unwrap()[0].genre, "");
+    }
+
+    #[test]
+    fn prune_only_touches_the_folder_given() {
+        let mut c = open_in_memory();
+        upsert_books(&mut c, &[sample("a", "/Books/A"), sample("b", "/Books/B"), sample("c", "/Other/C")]).unwrap();
+        let keep = ["a".to_string()].into_iter().collect();
+        assert_eq!(prune(&mut c, "/Books", &keep).unwrap(), 1);
+        let ids: Vec<String> = load_books(&c).unwrap().into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["a", "c"]);
     }
 
     #[test]

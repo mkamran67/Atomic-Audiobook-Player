@@ -112,6 +112,10 @@ const MIGRATIONS: &[&str] = &[
         updated_at    INTEGER NOT NULL
     );
     "#,
+    // v2: fields the user changed in bulk edit, as a JSON list; a rescan keeps them (LIB-7)
+    r#"
+    ALTER TABLE books ADD COLUMN edited TEXT NOT NULL DEFAULT '[]';
+    "#,
 ];
 
 fn migrate(conn: &mut Connection) -> Result<()> {
@@ -159,6 +163,21 @@ mod tests {
         let conn = open(&path).unwrap();
         let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(v as usize, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v1_database_moves_to_v2() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(MIGRATIONS[0]).unwrap();
+            c.pragma_update(None, "user_version", 1).unwrap();
+            c.execute("INSERT INTO books (id, folder_path, title, added_at) VALUES ('a', '/A', 'A', 1)", []).unwrap();
+        }
+        let c = open(&path).unwrap();
+        let edited: String = c.query_row("SELECT edited FROM books", [], |r| r.get(0)).unwrap();
+        assert_eq!(edited, "[]");
     }
 
     #[test]

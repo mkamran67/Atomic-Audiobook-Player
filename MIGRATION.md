@@ -151,29 +151,37 @@ survive, all served from SQLite.
 ## Phase 3 — Rust Library Scanner
 
 **Goal:** Replace `reference/src/scanner/worker.ts` (utility process) and
-`reference/src/scanner/manager.ts` with an async Rust scanner emitting Tauri
-events.
+`reference/src/scanner/manager.ts` with a Rust scanner emitting Tauri events.
 
-- [ ] Crates: `walkdir` (recursive traversal), `lofty` (replaces
-      `music-metadata`), `tokio` (task + cancellation), `image` (cover
-      extraction/resize if desired).
-- [ ] Reproduce the two-phase algorithm:
-  1. **Discovery:** walk root directories, find leaf dirs containing audio
-     files (`.mp3`, `.m4a`, `.m4b`, `.flac`, `.ogg`, `.opus`, `.wav`, `.aac`,
-     `.wma`). Check `.wma` support in `lofty` before promising it.
-  2. **Processing:** parse first file for book-level metadata (title, author,
-     album artist, embedded cover), then each file for chapter durations.
-- [ ] Emit progress events to the frontend:
-      `event.emit("scan://progress", { current, total, directory })` → replaces
-      the `scannerSlice` IPC feed; port `reference/src/hooks/useScanLibrary.ts`
-      to listen via `@tauri-apps/api/event.listen`.
-- [ ] Cancellation: scan runs as a tokio task with a cancellation token;
-      command `cancel_scan`.
-- [ ] Covers: extract embedded art to a cache dir
-      (`dirs::cache_dir()/.../covers/<book_id>.jpg`) instead of serving raw
-      files through `audiobook-cover://`.
-- [ ] Tests: unit-test the scanner against a fixture directory tree
-      (`cargo test`), including malformed metadata and non-audio junk files.
+- [x] Crates: `lofty` 0.26 (replaces `music-metadata`) and `sha2` (book ids).
+      A plain thread with a stop flag replaced `tokio`; `std::fs` replaced
+      `walkdir`; `image` isn't needed, covers are saved as they come.
+- [x] Two-phase algorithm in `src-tauri/src/scanner.rs`: find every folder
+      with audio files (`.mp3 .m4a .m4b .flac .ogg .opus .wav .aac`), then read
+      the first file's tags for the book and each file for its title and duration.
+      **Decided 2026-12-18:** `.wma` is dropped: lofty can't read it and macOS
+      can't play it. A folder of only WMA files is reported in Settings → Logs.
+- [x] Book ids stay Electron's (first 16 hex digits of the SHA-256 of the folder
+      path), so imported books keep their likes, bookmarks and collections.
+- [x] Events `scan://progress`, `scan://book-found`, `scan://complete`,
+      `scan://error`, read through `listen` in `src/api/index.ts`; the Redux
+      slice and `useScanLibrary` keep their shape. A cancelled scan sends no
+      `complete` (the UI already closes the overlay itself).
+- [x] Commands `start_scan` and `cancel_scan`; a new scan stops the old one.
+- [x] Covers: an image in the folder wins; embedded art goes to
+      `dirs::cache_dir()/atomic-audiobook-player/covers/<book_id>.<ext>`, no
+      longer into the user's folder. The database keeps file paths; the asset
+      protocol serves them (`convertFileSrc` in `src/api/index.ts`), with each
+      root folder and the covers folder allowed at startup and when added.
+      Electron's `audiobook-cover://` links are turned back into paths on import.
+- [x] B1: books are saved one at a time and keep likes, progress and dates.
+      Books whose folder is gone are removed only after a finished scan, only
+      under the folders scanned, and never under a root that can't be read.
+- [x] LIB-7: schema v2 adds `books.edited`; bulk edit uses `update_books` and a
+      rescan keeps the edited fields. `saveLibrary`/`replace_books` are gone.
+- [x] Tests: generated WAV files in a temp tree, tagged with lofty itself:
+      natural order, junk and WMA-only folders, unreadable files, cover choice,
+      cancel, one-folder rescan, an unplugged root, edits across rescans.
 
 **Exit criteria:** Point the app at a real audiobook folder on macOS; scan
 completes, books appear with covers/durations, progress overlay behaves as
@@ -325,7 +333,7 @@ control exists but does nothing. IDs are shared with `SYNC.md` and `TODO.md`.
 | UI-2 | Theme (light/system/dark), font size, sidebar state | Working | Theme is applied by `ThemeToggle`, which only Home and Settings show; Home is always the first page |
 | UI-3 | First-launch folder modal, scan overlay | Working | |
 | UI-4 | Home search box, notifications panel | UI only | Search text is never used; the list is always empty |
-| LIB-1 | Scan: find audio folders, read tags and durations | Working | Includes `.wma`; narrator comes from the composer tag |
+| LIB-1 | Scan: find audio folders, read tags and durations | Working | Includes `.wma` (dropped in Tauri); narrator comes from the composer tag |
 | LIB-2 | Covers: image in folder, else embedded art | Working | Writes `.cover_embedded.*` into the user's audiobook folder |
 | LIB-3 | Scan progress and cancel | Partial | B1 |
 | LIB-4 | Add or remove folders | Partial | B2 |

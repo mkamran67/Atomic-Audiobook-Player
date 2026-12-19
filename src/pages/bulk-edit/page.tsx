@@ -92,16 +92,10 @@ export default function BulkEdit() {
     const ids = Array.from(selectedIds);
     dispatch(bulkUpdateBooks({ ids, updates }));
 
-    // Compute the updated array for persistence
-    const updatedBooks = books.map((book) => {
-      if (selectedIds.has(book.id)) return { ...book, ...updates };
-      return book;
-    });
-
     try {
-      await api.saveLibrary(updatedBooks);
-    } catch {
-      // ignore persist failure
+      await api.updateBooks(ids, updates);
+    } catch (e) {
+      console.error('[bulk-edit] could not save', e);
     }
 
     setToast(`Updated ${ids.length} book${ids.length === 1 ? '' : 's'}`);

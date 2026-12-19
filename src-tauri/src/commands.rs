@@ -1,9 +1,12 @@
 //! Tauri commands the UI calls through `src/api/`.
 
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
-use tauri::State;
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::bookmarks::{self, Bookmark};
@@ -11,6 +14,7 @@ use crate::collections::{self, Collection};
 use crate::error::{Error, Result};
 use crate::library::{self, Book};
 use crate::progress::{self, Playback};
+use crate::scanner::{self, Event};
 use crate::settings;
 
 pub struct Db(pub Mutex<Connection>);
@@ -41,8 +45,8 @@ pub fn load_library(db: State<Db>) -> Result<Vec<Book>> {
 }
 
 #[tauri::command]
-pub fn save_library(db: State<Db>, books: Vec<Book>) -> Result<()> {
-    library::replace_books(&mut *db.lock()?, &books)
+pub fn update_books(db: State<Db>, ids: Vec<String>, fields: library::BookEdits) -> Result<()> {
+    library::update_fields(&mut *db.lock()?, &ids, &fields)
 }
 
 #[tauri::command]
@@ -56,8 +60,70 @@ pub fn load_directories(db: State<Db>) -> Result<Vec<String>> {
 }
 
 #[tauri::command]
-pub fn save_directories(db: State<Db>, dirs: Vec<String>) -> Result<()> {
-    library::save_directories(&mut *db.lock()?, &dirs)
+pub fn save_directories(app: AppHandle, db: State<Db>, dirs: Vec<String>) -> Result<()> {
+    library::save_directories(&mut *db.lock()?, &dirs)?;
+    allow_files(&app, &dirs);
+    Ok(())
+}
+
+/// Where embedded cover art is saved (`~/Library/Caches/atomic-audiobook-player/covers` on macOS).
+pub fn covers_dir() -> Result<PathBuf> {
+    Ok(dirs::cache_dir()
+        .ok_or_else(|| Error::Other("no cache folder for this user".into()))?
+        .join("atomic-audiobook-player")
+        .join("covers"))
+}
+
+/// Lets the webview load covers (and in Phase 4, audio) from these folders.
+pub fn allow_files(app: &AppHandle, dirs: &[String]) {
+    let scope = app.asset_protocol_scope();
+    for d in dirs {
+        if let Err(e) = scope.allow_directory(d, true) {
+            eprintln!("could not allow {d}: {e}");
+        }
+    }
+}
+
+/// The stop flag of the scan that is running, if any.
+#[derive(Default)]
+pub struct Scan(Mutex<Option<Arc<AtomicBool>>>);
+
+#[tauri::command]
+pub fn start_scan(app: AppHandle, scan: State<Scan>, directories: Vec<String>) -> Result<()> {
+    let covers = covers_dir()?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut running = scan.0.lock().map_err(|_| Error::Other("scan lock poisoned".into()))?;
+        if let Some(old) = running.replace(cancel.clone()) {
+            old.store(true, Ordering::Relaxed);
+        }
+    }
+    allow_files(&app, &directories);
+    std::thread::spawn(move || {
+        let db = app.state::<Db>();
+        let send = |name: &str, payload: serde_json::Value| {
+            if let Err(e) = app.emit(name, payload) {
+                eprintln!("could not send {name}: {e}");
+            }
+        };
+        scanner::run(&db.0, &directories, &covers, &cancel, &mut |ev| match ev {
+            Event::Progress { percent, current_dir } => {
+                send("scan://progress", json!({ "percent": percent, "currentDir": current_dir }))
+            }
+            Event::BookFound(book) => send("scan://book-found", json!(book)),
+            Event::Complete { total_books } => send("scan://complete", json!({ "totalBooks": total_books })),
+            Event::Error { message, path } => send("scan://error", json!({ "message": message, "path": path })),
+        });
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_scan(scan: State<Scan>) -> Result<()> {
+    if let Some(c) = scan.0.lock().map_err(|_| Error::Other("scan lock poisoned".into()))?.take() {
+        c.store(true, Ordering::Relaxed);
+    }
+    Ok(())
 }
 
 #[tauri::command]

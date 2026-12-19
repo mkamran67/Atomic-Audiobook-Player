@@ -37,13 +37,13 @@ what an OS is missing, run `git log <that commit>..HEAD`.
 | UI-2 | Theme, font size, sidebar state | Implemented | Not started | Not started |
 | UI-3 | First-launch modal, scan overlay | Stubbed | Not started | Not started |
 | UI-4 | Home search, notifications | Stubbed | Not started | Not started |
-| LIB-1 | Scan folders, tags, durations | Stubbed | Not started | Not started |
-| LIB-2 | Covers | Stubbed | Not started | Not started |
-| LIB-3 | Scan progress and cancel | Stubbed | Not started | Not started |
+| LIB-1 | Scan folders, tags, durations | Implemented | Not started | Not started |
+| LIB-2 | Covers | Implemented | Not started | Not started |
+| LIB-3 | Scan progress and cancel | Implemented | Not started | Not started |
 | LIB-4 | Add or remove folders | Implemented | Not started | Not started |
 | LIB-5 | Views, filters, sort | Stubbed | Not started | Not started |
 | LIB-6 | Likes | Implemented | Not started | Not started |
-| LIB-7 | Bulk edit | Stubbed | Not started | Not started |
+| LIB-7 | Bulk edit | Implemented | Not started | Not started |
 | PLAY-1 | Play, seek, skip, speed, volume | Stubbed | Not started | Not started |
 | PLAY-2 | Keyboard shortcuts | Stubbed | Not started | Not started |
 | PLAY-3 | Auto-advance and progress | Stubbed | Not started | Not started |
@@ -89,6 +89,12 @@ macOS notes:
   `localStorage` before this are not carried over. Covered by `cargo test`
   only; not checked in the window. "Play Collection" still only opens it, and
   the player keeps its own unsaved queue collections (`AudioPlayer.tsx`).
+- Phase 3 (LIB-1, LIB-2, LIB-3, LIB-7): the Rust scanner (`src-tauri/src/scanner.rs`)
+  is covered by `cargo test` on WAV files it generates and tags. The app
+  starts with it, but no real audiobook folder has been scanned in the window
+  yet, so MP3/M4B tags (including ID3v2.3 years), real covers, the overlay and
+  cancel are not verified. WMA is no longer supported. Embedded covers live in
+  `~/Library/Caches/atomic-audiobook-player/covers`.
 
 ## Catch-up lists
 
@@ -106,6 +112,8 @@ Work through these on the machine itself, then record the result above.
       `atomic-audiobook-player`; check that matches.
 - [ ] Does the folder picker open, and are paths with spaces or non-ASCII
       characters stored correctly?
+- [ ] Phase 3: does `cargo test` pass, where does `dirs::cache_dir()` put the
+      covers, and do covers show through the asset protocol?
 
 ### Windows
 
@@ -120,6 +128,10 @@ Work through these on the machine itself, then record the result above.
       `atomic-audiobook-player`; check that matches.
 - [ ] Does the folder picker open, and are drive letters and UNC paths compared
       correctly when a folder is removed?
+- [ ] Phase 3: `forUi` in `src/api/index.ts` only converts covers that start
+      with `/`. Do `C:\` and UNC cover paths need converting, and does the asset
+      scope accept them? Do book ids match Electron's (it hashed the path with
+      backslashes)?
 
 ## Switching to another OS
 

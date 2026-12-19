@@ -54,11 +54,39 @@ fn has_data(dir: &Path) -> bool {
 }
 
 fn import_from(conn: &mut Connection, dir: &Path) -> Result<Imported> {
-    let books: Vec<Book> = read_json(&dir.join("library.json"))?.unwrap_or_default();
+    let mut books: Vec<Book> = read_json(&dir.join("library.json"))?.unwrap_or_default();
+    for b in &mut books {
+        b.cover = cover_path(&b.cover);
+    }
     let dirs: Vec<String> = read_json(&dir.join("root_directories.json"))?.unwrap_or_default();
     library::upsert_books(conn, &books)?;
     library::save_directories(conn, &dirs)?;
     Ok(Imported { books: books.len(), directories: dirs.len() })
+}
+
+/// Electron stored covers as `audiobook-cover://<encodeURIComponent(path)>`;
+/// the Tauri app stores the plain path.
+fn cover_path(cover: &str) -> String {
+    let Some(enc) = cover.strip_prefix("audiobook-cover://") else {
+        return cover.to_string();
+    };
+    let b = enc.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        match (b[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
@@ -75,7 +103,7 @@ mod tests {
 
     const LIBRARY: &str = r#"[{
         "id": "abc", "title": "Dune", "author": "Frank Herbert", "genre": "Fiction",
-        "cover": "audiobook-cover://x", "rating": 0, "status": "in-progress",
+        "cover": "audiobook-cover://%2FBooks%2FDune%2Fcover%20%C3%A9.jpg", "rating": 0, "status": "in-progress",
         "progress": 12.5, "year": 1965, "duration": "21:02:00", "durationMs": 75720000.4,
         "liked": true, "folderPath": "/Books/Dune/", "addedAt": 1700000000000,
         "chapters": [{"index": 0, "title": "01", "filePath": "/Books/Dune/01.mp3", "durationMs": 1000}],
@@ -102,12 +130,20 @@ mod tests {
         assert_eq!(books[0].folder_path, "/Books/Dune");
         assert!(books[0].liked);
         assert_eq!(books[0].chapters.len(), 1);
+        assert_eq!(books[0].cover, "/Books/Dune/cover é.jpg");
         assert_eq!(std::fs::read_to_string(src.path().join("library.json")).unwrap(), LIBRARY);
 
         // A second run does nothing, even after the library is cleared.
-        library::replace_books(&mut c, &[]).unwrap();
+        library::remove_books_in(&mut c, "/").unwrap();
         assert_eq!(run_once(&mut c, &[src.path().to_path_buf()]).unwrap(), Imported::default());
         assert!(library::load_books(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn plain_and_odd_covers_pass_through() {
+        assert_eq!(cover_path(""), "");
+        assert_eq!(cover_path("/a/b.jpg"), "/a/b.jpg");
+        assert_eq!(cover_path("audiobook-cover://50%"), "50%");
     }
 
     #[test]

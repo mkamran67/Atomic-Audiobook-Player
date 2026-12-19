@@ -37,8 +37,9 @@ as the work. Work stays on `master`.
 
 ## Phase 3: Scanner (macOS)
 
-- [ ] Rust scanner with progress, cancel and covers
-- [ ] Fix B1 (scan wipes other books); keep bulk edits across rescans (LIB-7)
+- [x] Rust scanner with progress, cancel and covers (`cargo test` on generated files)
+- [x] Fix B1 (scan wipes other books); keep bulk edits across rescans (LIB-7)
+- [ ] Check in the window on a real audiobook folder: books, covers, durations, progress, cancel, restart
 
 ## Phase 4: Audio (macOS)
 
